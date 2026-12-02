@@ -1,82 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 앱의 "신분증". 앱 이름, 아이콘, 테마, 첫 화면(시작점), 필요한 권한을 시스템에 알려 주는 파일이다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-
-    <!-- 알람 관련 권한 -->
-    <!-- 정확한 시각에 알람을 울린다 (Android 12 이상은 설정에서 사용자가 허용해야 한다) -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- 알림을 보낸다 (Android 13 이상은 실행 중에 사용자 허락을 받는다) -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- 폰을 켠 뒤 알람을 다시 예약한다 -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 알람음을 서비스로 계속 재생한다 -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- 잠금 화면 위에 울림 화면을 바로 띄운다 -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- 잠금 화면 위에 알람 문제 화면을 띄우기 위해 필요 -->
+    <uses-permission
+        android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- 서버(Firebase)와 문제를 주고받기 위해 필요 -->
+    <uses-permission
+        android:name="android.permission.INTERNET" />
 
     <!-- TTS 엔진을 찾을 수 있게 시스템에 알린다.
-         안드로이드 11 이상은 앱이 다른 앱(TTS 엔진)을 보려면 이 선언이 필요하다.
-         빠지면 TTS가 "엔진 없음"으로 실패할 수 있다. -->
+         안드로이드 11 이상은 앱이 다른 앱(TTS 엔진)을 보려면 이 선언이 필요하다. 빠지면 문제 읽기가 실패할 수 있다. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
-    <!-- 개발 중에는 테스트 편의성을 위해 allowBackup="false"유지 -->
     <application
-        android:allowBackup="false"
+        android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AndroidLab">
-
-        <!-- MainPagerActivity = 앱을 켰을 때 처음 뜨는 화면.
-             알람 설정 → 문제 등록·풀이 → 해설 화면을 옆으로 밀어 계속 돌려 본다. -->
+        android:theme="@style/Theme.MyAlarm">
         <activity
-            android:name=".MainPagerActivity"
+            android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
-                <!-- MAIN + LAUNCHER = "이 화면이 앱의 시작점이고 앱 목록에 아이콘으로 보인다" -->
                 <action android:name="android.intent.action.MAIN" />
+
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- 알람이 울릴 때 뜨는 화면 (밀어서 시작 → 문제 풀기). 세로 화면으로 고정한다. -->
+        <!-- 알람이 울릴 때 뜨는 문제 풀이 화면 -->
         <activity
-            android:name=".alarm.AlarmRingActivity"
+            android:name=".AlarmRingActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
-            android:launchMode="singleTop"
-            android:screenOrientation="portrait" />
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="adjustResize" />
 
-        <!-- 알람 시각이 되면 불리는 수신기 -->
         <receiver
-            android:name=".alarm.AlarmReceiver"
+            android:name=".AlarmReceiver"
+            android:enabled="true"
             android:exported="false" />
 
-        <!-- 폰을 켠 뒤 알람을 다시 예약하는 수신기 -->
         <receiver
-            android:name=".alarm.BootReceiver"
+            android:name=".BootReceiver"
+            android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-
-        <!-- 알람음을 재생하는 서비스 -->
         <service
-            android:name=".alarm.AlarmSoundService"
+            android:name=".AlarmSoundService"
+            android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- 카메라로 찍은 사진을 넘겨줄 때 쓰는 파일 공유 설정 -->
+        <!-- 카메라로 찍은 문제 사진을 카메라 앱에게 넘겨줄 때 쓰는 파일 공유 설정 -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -86,6 +87,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-    </application>
 
+    </application>
 </manifest>

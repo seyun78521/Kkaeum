@@ -1,22 +1,28 @@
 plugins {
-    alias(libs.plugins.android.application) // 안드로이드 앱을 만드는 플러그인
-    alias(libs.plugins.ksp)                 // Room이 코드를 자동으로 만들 때 쓰는 도구 (KSP)
-    alias(libs.plugins.google.services) // google-services.json 을 읽어서 Firebase 설정을 만들어 주는 플러그인
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp) // Room 이 DB 코드를 자동으로 만들 때 쓰는 도구
+    alias(libs.plugins.google.services) // google-services.json 을 읽어 Firebase 설정을 만들어 주는 플러그인
 }
 
 android {
-    namespace = "com.example.androidlab"
-
+    namespace = "com.example.myalarm"
     compileSdk {
-        version = release(37)
+        // Compose 1.13 이상이 Android API 37.1 로 컴파일되기를 요구한다
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
+        // google-services.json 이 com.example.androidlab 으로 등록되어 있어서 applicationId 를 맞춘다.
+        // (코드 패키지 namespace 는 com.example.myalarm 그대로)
         applicationId = "com.example.androidlab"
-        minSdk = 24      // 이 버전보다 낮은 안드로이드에서는 설치 불가
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -27,48 +33,48 @@ android {
             }
         }
     }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    buildFeatures {
+        compose = true
+    }
 }
 
-// 이 프로젝트가 가져다 쓰는 라이브러리 목록
-// libs.xxx.yyy 는 libs.versions.toml 의 xxx-yyy 줄과 연결된다.
 dependencies {
-    // 기본 안드로이드 라이브러리
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
 
-    // Room (DB)
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)               // Room 코드를 자동으로 만들어 주는 부분
+    // 화면(Compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.material3)
 
-    // 영어 OCR (사진 → 글자)
-    implementation(libs.mlkit.text.latin)
-
-    // 한국어 OCR (해설 읽기용)
-    implementation(libs.mlkit.text.korean)
-
-    // 사진 회전 정보(EXIF) 읽기 (BitmapLoader에서 사용)
+    // 카메라로 찍은 문제 글자 인식 (영어 + 한국어)
+    implementation(libs.mlkit.text.recognition.korean)
+    implementation(libs.mlkit.text.recognition.latin)
     implementation(libs.androidx.exifinterface)
 
-    // 화면에서 lifecycleScope(코루틴) 사용
-    implementation(libs.androidx.lifecycle.runtime.ktx)
+    // 문제 DB (Room)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
-    // 화면 3개를 옆으로 밀어 넘기는 ViewPager2 + Fragment
-    implementation(libs.androidx.viewpager2)
-    implementation(libs.androidx.fragment.ktx)
-
-    // Firebase (BoM = 버전 묶음. 아래 두 라이브러리는 버전을 따로 적지 않는다)
+    // 문제 공유 (Firebase 익명 로그인 + Firestore)
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)       // 로그인 (익명 로그인으로 사용자 구분)
-    implementation(libs.firebase.firestore)  // 공유 문제 저장소
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.kotlinx.coroutines.play.services)
 
-    // Firebase의 작업을 코루틴에서 await()로 기다리게 해 주는 라이브러리
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+    // 알람 문제를 소리로 읽어 주는 TTS 는 안드로이드 기본 기능이라 라이브러리가 따로 필요 없다
+
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.junit)
 }

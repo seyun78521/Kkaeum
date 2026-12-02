@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AndroidLab"
+rootProject.name = "MyAlarm"
 include(":app")
