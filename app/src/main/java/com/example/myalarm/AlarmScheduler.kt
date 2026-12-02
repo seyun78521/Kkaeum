@@ -64,6 +64,19 @@ object AlarmScheduler {
         return String.format(Locale.US, "%02d:%02d", displayHour, minute)
     }
 
+    /**
+     * 화면·알림에 쓰는 알람 이름. 이름 끝에 이미 "알람"이 있으면 그대로 쓰고, 없으면 " 알람"을 붙인다.
+     * 예) "" / "알람" → "알람",  "아침 알람" → "아침 알람",  "기상" → "기상 알람"
+     */
+    fun displayName(label: String?): String {
+        val name = label?.trim().orEmpty()
+        return when {
+            name.isEmpty() -> "알람"
+            name.endsWith("알람") -> name
+            else -> "$name 알람"
+        }
+    }
+
     /** "오전" / "오후" */
     fun periodText(hour: Int): String = if (hour < 12) "오전" else "오후"
 
@@ -218,9 +231,19 @@ object AlarmScheduler {
                     PendingIntent.FLAG_IMMUTABLE
         )
 
-        manager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            time.timeInMillis,
+        // setAlarmClock = "알람 시계" 전용 예약.
+        // setExactAndAllowWhileIdle 로 예약하면 최신 안드로이드(AudioHardening)가 알람 소리를
+        // "백그라운드 재생"으로 보고 음소거해 버린다. (폰을 쓰는 중이라 상단 팝업만 뜨면 소리가 안 났던 이유)
+        // setAlarmClock 으로 예약하면 알람 앱으로 인정되어 소리 서비스가 정상적으로 소리를 낼 수 있다.
+        // 상단 상태바에 알람 아이콘도 표시되고, 누르면 앱이 열린다.
+        val showIntent = PendingIntent.getActivity(
+            context,
+            alarm.id + 50000,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        manager.setAlarmClock(
+            AlarmManager.AlarmClockInfo(time.timeInMillis, showIntent),
             pendingIntent
         )
     }

@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -34,7 +37,7 @@ fun AlarmsTab(
     onOpen: (Int) -> Unit,
     onAdd: () -> Unit,
     onToggle: (Int) -> Unit,
-    onTest: (AlarmItem) -> Unit
+    onToggleAll: (Boolean) -> Unit
 ) {
     // 켜져 있는 알람 중 가장 먼저 울릴 알람
     val next = state.alarms
@@ -46,22 +49,41 @@ fun AlarmsTab(
 
     Spacer(Modifier.height(12.dp))
 
-    HeroCard(color = WakeColors.Green, radius = 30.dp) {
+    HeroCard(color = WakeColors.Green, radius = 30.dp, modifier = Modifier.riseIn()) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Pill("다음 알람", Color.White.copy(alpha = 0.15f), Color(0xFFDCF6EB), size = 11)
-            if (next != null) {
-                WakeToggle(active = true, onToggle = { onToggle(next.first.id) })
+            // 마스터 스위치: 알람이 하나라도 켜져 있으면 켜짐. 누르면 저장된 모든 알람을 한꺼번에 끄거나 켠다.
+            // (알람이 모두 꺼져도 스위치는 사라지지 않고 꺼진 모양으로 남는다)
+            val anyOn = state.alarms.any { it.enabled }
+            val hasAlarms = state.alarms.isNotEmpty()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.alpha(if (hasAlarms) 1f else 0.45f)
+            ) {
+                WText(
+                    if (anyOn) "모든 알람 켜짐" else "모든 알람 꺼짐", 11,
+                    color = Color(0xFFDCF6EB), weight = FontWeight.Bold,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                WakeToggle(
+                    active = anyOn,
+                    onToggle = { if (hasAlarms) onToggleAll(!anyOn) },
+                    onDark = true
+                )
             }
         }
 
         if (next != null) {
             val (alarm, millis) = next
-            Row(
-                Modifier.padding(top = 32.dp),
+            // 다음 알람이 바뀌면 시간이 톡 튀어나오며 바뀐다
+            key(alarm.id, alarm.hour, alarm.minute) { Row(
+                Modifier
+                    .padding(top = 32.dp)
+                    .popIn(from = 0.9f),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -74,7 +96,7 @@ fun AlarmsTab(
                     color = Color(0xFFC8EFDF), weight = FontWeight.Bold,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
-            }
+            } }
             val weekday = SimpleDateFormat("EEEE", Locale.KOREAN).apply {
                 timeZone = AlarmScheduler.koreaTimeZone
             }.format(Date(millis))
@@ -83,41 +105,6 @@ fun AlarmsTab(
                 color = Color(0xFFD8F5E9), weight = FontWeight.Medium,
                 modifier = Modifier.padding(top = 12.dp)
             )
-
-            Row(
-                Modifier
-                    .padding(top = 28.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xA6087C56))
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(
-                        IconName.Book, Color.White.copy(alpha = 0.15f), Color.White,
-                        size = 40.dp, iconSize = 19.dp, radius = 12.dp
-                    )
-                    Column(Modifier.padding(start = 12.dp)) {
-                        WText("기상 미션", 12, color = Color(0xFFBFE8D8))
-                        WText(
-                            "영어 문제 ${alarm.difficulty.count}개", 14,
-                            color = Color.White, weight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
-                        .clickable { onTest(alarm) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    WText("알람 테스트", 12, color = Color(0xFF0F7F59), weight = FontWeight.Bold)
-                }
-            }
         } else {
             WText(
                 "켜져 있는 알람이 없어요", 24,
@@ -141,10 +128,12 @@ fun AlarmsTab(
     ) {
         SectionTitle(
             "나의 알람",
-            "${state.alarms.count { it.enabled }}개가 켜져 있어요",
+            state.alarms.count { it.enabled }.let { on ->
+                if (on == 0 && state.alarms.isNotEmpty()) "모든 알람이 꺼져 있어요" else "${on}개가 켜져 있어요"
+            },
             Modifier.weight(1f)
         )
-        Box(Modifier.clickable(onClick = onAdd)) {
+        Box(Modifier.bouncyClickable(onClick = onAdd)) {
             WText("+ 알람 추가", 12, color = WakeColors.Green, weight = FontWeight.Bold)
         }
     }
@@ -164,20 +153,35 @@ fun AlarmsTab(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        state.alarms.sortedWith(compareBy({ it.hour }, { it.minute })).forEach { alarm ->
-            AlarmRow(alarm, onOpen = { onOpen(alarm.id) }, onToggle = { onToggle(alarm.id) })
+        state.alarms.sortedWith(compareBy({ it.hour }, { it.minute })).forEachIndexed { i, alarm ->
+            key(alarm.id) {
+                // 알람 카드가 위에서부터 차례로 떠오른다
+                AlarmRow(
+                    alarm,
+                    onOpen = { onOpen(alarm.id) },
+                    onToggle = { onToggle(alarm.id) },
+                    modifier = Modifier.riseIn(delayMillis = 80 + i * 60)
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun AlarmRow(alarm: AlarmItem, onOpen: () -> Unit, onToggle: () -> Unit) {
+private fun AlarmRow(
+    alarm: AlarmItem,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // 끄면 카드가 스르륵 흐려지고, 켜면 스르륵 진해진다
+    val dim by animateFloatAsState(if (alarm.enabled) 1f else 0.55f, label = "alarmDim")
     Column(
-        Modifier
+        modifier
+            .bouncyClickable(pressedScale = 0.97f, onClick = onOpen)
             .fillMaxWidth()
-            .alpha(if (alarm.enabled) 1f else 0.55f)
+            .alpha(dim)
             .wakeCard(border = if (alarm.enabled) Color(0xFFE2EBE6) else Color(0xFFEDF0EE))
-            .clickable(onClick = onOpen)
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,17 +209,6 @@ private fun AlarmRow(alarm: AlarmItem, onOpen: () -> Unit, onToggle: () -> Unit)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip(AlarmScheduler.formatDays(alarm.days))
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(WakeColors.MintSoft)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                WIcon(IconName.Book, 12.dp, Color(0xFF8B9892))
-                WText(alarm.difficulty.summary, 10, color = Color(0xFF8B9892), weight = FontWeight.SemiBold)
-            }
         }
     }
 }

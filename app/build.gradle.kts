@@ -2,7 +2,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp) // Room 이 DB 코드를 자동으로 만들 때 쓰는 도구
-    alias(libs.plugins.google.services) // google-services.json 을 읽어 Firebase 설정을 만들어 주는 플러그인
 }
 
 android {
@@ -15,13 +14,11 @@ android {
     }
 
     defaultConfig {
-        // google-services.json 이 com.example.androidlab 으로 등록되어 있어서 applicationId 를 맞춘다.
-        // (코드 패키지 namespace 는 com.example.myalarm 그대로)
-        applicationId = "com.example.androidlab"
+        applicationId = "com.example.myalarm"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -65,14 +62,6 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-
-    // 문제 공유 (Firebase 익명 로그인 + Firestore)
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.kotlinx.coroutines.play.services)
-
-    // 알람 문제를 소리로 읽어 주는 TTS 는 안드로이드 기본 기능이라 라이브러리가 따로 필요 없다
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)

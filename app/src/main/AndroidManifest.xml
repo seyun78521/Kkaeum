@@ -14,17 +14,9 @@
     <!-- 잠금 화면 위에 알람 문제 화면을 띄우기 위해 필요 -->
     <uses-permission
         android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <!-- 서버(Firebase)와 문제를 주고받기 위해 필요 -->
+    <!-- 서버(공유 문제)에서 문제 목록을 가져오기 위해 필요 -->
     <uses-permission
         android:name="android.permission.INTERNET" />
-
-    <!-- TTS 엔진을 찾을 수 있게 시스템에 알린다.
-         안드로이드 11 이상은 앱이 다른 앱(TTS 엔진)을 보려면 이 선언이 필요하다. 빠지면 문제 읽기가 실패할 수 있다. -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-    </queries>
 
     <application
         android:allowBackup="true"

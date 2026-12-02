@@ -1,7 +1,6 @@
 package com.example.myalarm.ui
 
 import android.app.AlarmManager
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -54,7 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myalarm.AlarmItem
-import com.example.myalarm.AlarmRingActivity
+import com.example.myalarm.AlarmRing
 import com.example.myalarm.AppStore
 import com.example.myalarm.Difficulty
 import com.example.myalarm.ProblemGenerator
@@ -64,15 +63,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class SettingsPanel { Permissions, Groups, Problems }
+enum class SettingsPanel { Permissions, Groups, Problems, Upload, Shared }
 
 /** 문제 연습 설정 (문제 탭에서 시작) */
 data class PracticeConfig(
     val title: String,
     val difficulty: Difficulty,
     val count: Int,
-    val blank: Boolean = false,
-    val customProblems: List<Problem>? = null
+    val customProblems: List<Problem>? = null,
+    /** true 면 알람처럼 소리로 읽어 주는 듣기 연습 화면으로 푼다 (랜덤 문제) */
+    val listening: Boolean = false
 )
 
 /** 정확한 알람 권한이 없으면 설정 화면으로 보내고 false 를 돌려준다. */
@@ -90,17 +90,6 @@ fun ensureExactAlarmPermission(context: Context): Boolean {
         return false
     }
     return true
-}
-
-/** 오전/오후 선택 시간 선택창 */
-fun pickTime(context: Context, hour: Int, minute: Int, onPicked: (Int, Int) -> Unit) {
-    TimePickerDialog(
-        context,
-        { _, h, m -> onPicked(h, m) },
-        hour,
-        minute,
-        false
-    ).show()
 }
 
 @Composable
@@ -156,7 +145,7 @@ fun WakeApp(state: AppState) {
             Header(
                 tab = currentTab,
                 selected = selected,
-                hasNotice = state.alarms.any { it.enabled },
+                hasNotice = state.alarms.any { it.enabled } || state.sharedProblems.isNotEmpty(),
                 now = state.now,
                 onBack = { selectedId = null },
                 onToggleSelected = { selected?.let { toggleAlarm(it.id) } },
@@ -199,20 +188,18 @@ fun WakeApp(state: AppState) {
                                     onOpen = { selectedId = it },
                                     onAdd = { showAdd = true },
                                     onToggle = { toggleAlarm(it) },
-                                    onTest = { alarm ->
-                                        context.startActivity(AlarmRingActivity.testIntent(context, alarm.id))
+                                    onToggleAll = { on ->
+                                        state.setAllEnabled(on)
+                                        if (on) ensureExactAlarmPermission(context)
                                     }
                                 )
 
                                 1 -> ProblemsTab(
                                     state = state,
-                                    // "내 문제로 연습해 보기"도 알람 테스트와 똑같은 화면(문제 읽어 주기 → 5초 안에 선택 → 채점)으로 푼다
-                                    onPractice = { config ->
-                                        context.startActivity(
-                                            AlarmRingActivity.testIntent(context, -1, config.title)
-                                        )
-                                    },
-                                    onOpenSaved = { panel = SettingsPanel.Problems }
+                                    onOpenSaved = { panel = SettingsPanel.Problems },
+                                    onOpenUpload = { panel = SettingsPanel.Upload },
+                                    onOpenShared = { panel = SettingsPanel.Shared },
+                                    onPractice = { practice = it }
                                 )
 
                                 2 -> HistoryTab(state)
@@ -282,17 +269,20 @@ fun WakeApp(state: AppState) {
             )
         }
 
-        practice?.let { config ->
-            val problems = remember(config, state.questions.size) {
-                when {
-                    config.customProblems != null -> config.customProblems
-                    config.blank -> ProblemGenerator.generateBlank(config.count)
-                    else -> ProblemGenerator.generateWithDbQuestions(
-                        questions = state.questions,
-                        difficulty = config.difficulty,
-                        count = config.count
-                    )
+        practice?.takeIf { it.listening }?.let { config ->
+            ListeningPracticeScreen(
+                problems = config.customProblems.orEmpty(),
+                onClose = {
+                    practice = null
+                    state.reload()
                 }
+            )
+        }
+
+        practice?.takeIf { !it.listening }?.let { config ->
+            val problems = remember(config, state.questions.size) {
+                config.customProblems
+                    ?: ProblemGenerator.savedProblems(state.questions, config.count)
             }
             ChallengeScreen(
                 ringing = false,
@@ -306,6 +296,23 @@ fun WakeApp(state: AppState) {
                 },
                 onFinished = {
                     practice = null
+                    state.reload()
+                }
+            )
+        }
+
+        // ---------- 알람 문제 창 (메인 화면 위에 가장 위로 뜬다) ----------
+        state.ringingAlarmId?.let { alarmId ->
+            AlarmRingOverlay(
+                alarmId = alarmId,
+                onDone = {
+                    state.ringingAlarmId = null
+                    (context as? android.app.Activity)?.let { activity ->
+                        // 화면이 다시 만들어져도 문제 창이 또 뜨지 않게 표시를 지운다
+                        activity.intent?.removeExtra(AlarmRing.EXTRA_ALARM_ID)
+                        // 평소에는 잠금 화면 위에 뜨지 않게 되돌린다
+                        AlarmRing.showOverLockScreen(activity, false)
+                    }
                     state.reload()
                 }
             )
@@ -400,11 +407,11 @@ private fun Header(
 private fun RoundIconButton(icon: IconName, onClick: () -> Unit) {
     Box(
         Modifier
+            .bouncyClickable(onClick = onClick)
             .size(44.dp)
             .shadow(2.dp, CircleShape)
             .background(Color.White, CircleShape)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
         WIcon(icon, 20.dp, Color(0xFF506159))
@@ -442,13 +449,13 @@ private fun BottomNav(tab: Int, onTab: (Int) -> Unit, onCamera: () -> Unit) {
 
             Box(
                 Modifier
+                    .bouncyClickable(onClick = onCamera)
                     .align(Alignment.TopCenter)
                     .size(56.dp)
                     .shadow(8.dp, CircleShape)
                     .background(WakeColors.Green, CircleShape)
                     .border(5.dp, WakeColors.Ivory, CircleShape)
-                    .clip(CircleShape)
-                    .clickable(onClick = onCamera),
+                    .clip(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 WIcon(IconName.Camera, 23.dp, Color.White)
@@ -468,13 +475,13 @@ private fun NavItem(icon: IconName, label: String, active: Boolean, onClick: () 
     val color = if (active) WakeColors.Green else Color(0xFF9AA6A0)
     Column(
         Modifier
+            .bouncyClickable(onClick = onClick)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        WIcon(icon, 20.dp, color)
+        Box(Modifier.boing(active, peak = 1.25f)) { WIcon(icon, 20.dp, color) }
         WText(label, 10, color = color, weight = FontWeight.Bold)
     }
 }

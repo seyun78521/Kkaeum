@@ -12,10 +12,13 @@ import com.example.myalarm.AlarmItem
 import com.example.myalarm.AlarmScheduler
 import com.example.myalarm.AppStore
 import com.example.myalarm.ProblemRecord
+import com.example.myalarm.SHARED_IMPORT_PREFIX
+import com.example.myalarm.questionKey
+import com.example.myalarm.uploadBlockReason
+import com.example.myalarm.SharedProblem
+import com.example.myalarm.SharedProblemsRepository
 import com.example.myalarm.data.AppDatabase
 import com.example.myalarm.data.Question
-import com.example.myalarm.data.QuestionSync
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,14 +42,18 @@ class AppState(private val appContext: Context) {
         private set
     var successDays by mutableStateOf<Set<String>>(emptySet())
         private set
-
-    /** 서버와 주고받는 중인가 (버튼이 연달아 눌리지 않게 한다) */
-    var syncing by mutableStateOf(false)
+    var sharedProblems by mutableStateOf<List<SharedProblem>>(emptyList())
         private set
 
-    /** 서버 올리기/받기 결과 글 (아직 안 했으면 null) */
-    var syncStatus by mutableStateOf<String?>(null)
+    /** 공유 문제를 서버에서 불러오지 못했는지 (인터넷 끊김, 서버 거절 등) */
+    var sharedLoadFailed by mutableStateOf(false)
         private set
+
+    /** 공유 문제를 불러오는 중인지 (중복 요청 방지) */
+    private var sharedLoading = false
+
+    /** 알람 알림을 눌러 들어왔을 때 문제 창을 띄울 알람 id. null 이면 문제 창 없음. */
+    var ringingAlarmId by mutableStateOf<Int?>(null)
 
     /** 1분마다 갱신되는 현재 시각(밀리초). "다음 알람까지 남은 시간" 계산에 쓴다. */
     var now by mutableLongStateOf(System.currentTimeMillis())
@@ -61,6 +68,7 @@ class AppState(private val appContext: Context) {
     private val questionDao get() = AppDatabase.getInstance(appContext).questionDao()
 
     init {
+        SharedProblemsRepository.init(appContext)
         reload()
     }
 
@@ -78,10 +86,27 @@ class AppState(private val appContext: Context) {
         successDays = AppStore.loadSuccessDays(appContext)
         now = System.currentTimeMillis()
         resumeTick += 1
+        // 화면에 돌아올 때마다 공유 문제도 다시 받는다 (처음에 실패했어도 다시 시도되게)
+        refreshSharedProblems()
     }
 
     fun tick() {
         now = System.currentTimeMillis()
+    }
+
+    fun refreshSharedProblems() {
+        if (sharedLoading) return
+        sharedLoading = true
+        SharedProblemsRepository.fetch { result ->
+            sharedLoading = false
+            if (result == null) {
+                // 실패: 이전에 받아 둔 목록은 그대로 두고 실패 표시만 한다
+                sharedLoadFailed = true
+            } else {
+                sharedLoadFailed = false
+                sharedProblems = result
+            }
+        }
     }
 
     // ---------- 알람 ----------
@@ -98,6 +123,30 @@ class AppState(private val appContext: Context) {
         if (index < 0) return
         alarms[index] = alarm
         persistAndSchedule(alarm)
+    }
+
+    /** 마스터 스위치: 저장된 모든 알람을 한꺼번에 켜거나 끈다 */
+    /**
+     * 마스터 스위치.
+     * 끌 때: 지금 켜져 있는 알람들을 기억해 두고 모두 끈다.
+     * 켤 때: 끄기 직전에 켜져 있던 알람들만 다시 켠다. 기억된 알람이 없으면(지워졌거나 처음이면) 모두 켠다.
+     */
+    fun setAllEnabled(on: Boolean) {
+        val targetIds: Set<Int> = if (on) {
+            val remembered = AppStore.loadMasterRestoreIds(appContext)
+                .filter { id -> alarms.any { it.id == id } }.toSet()
+            remembered.ifEmpty { alarms.map { it.id }.toSet() }
+        } else {
+            AppStore.saveMasterRestoreIds(appContext, alarms.filter { it.enabled }.map { it.id }.toSet())
+            emptySet()
+        }
+        for (i in alarms.indices) {
+            val want = alarms[i].id in targetIds
+            if (alarms[i].enabled != want) alarms[i] = alarms[i].copy(enabled = want)
+        }
+        if (on) AppStore.saveMasterRestoreIds(appContext, emptySet())
+        AlarmScheduler.save(appContext, alarms.toList())
+        alarms.forEach { AlarmScheduler.scheduleNext(appContext, it) }
     }
 
     fun toggle(id: Int) {
@@ -167,43 +216,55 @@ class AppState(private val appContext: Context) {
         }
     }
 
-    // ---------- 문제 공유 (Firebase 서버) ----------
-
-    /** 정답이 입력된 내 문제를 서버에 올린다 */
-    fun uploadQuestions() {
-        if (syncing) return
-        syncing = true
-        syncStatus = "업로드 중..."
+    /** 공유받은 영어 문제를 내 DB에 등록한다 */
+    fun importSharedProblem(shared: SharedProblem) {
         scope.launch {
-            try {
-                val count = QuestionSync.upload(questionDao)
-                syncStatus = "업로드 완료\n정답이 입력된 문제 ${count}개를 올렸어요."
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                syncStatus = "업로드 실패\n${e.message ?: "서버에 연결하지 못했어요."}"
-            } finally {
-                syncing = false
+            if (questionDao.countByQuestionText(shared.problem) == 0) {
+                questionDao.insert(
+                    Question(
+                        questionText = shared.problem,
+                        choiceA = shared.choiceA,
+                        choiceB = shared.choiceB,
+                        choiceC = shared.choiceC,
+                        correctAnswer = shared.correctAnswer,
+                        explanation = "$SHARED_IMPORT_PREFIX (${shared.authorName})"
+                    )
+                )
+                reloadQuestions()
             }
         }
     }
 
-    /** 서버의 문제 중 내 폰에 없는 것만 받아서 DB에 저장한다 */
-    fun downloadQuestions() {
-        if (syncing) return
-        syncing = true
-        syncStatus = "받는 중..."
-        scope.launch {
-            try {
-                val added = QuestionSync.download(questionDao)
-                syncStatus = "받기 완료\n새로 저장된 문제: ${added}개 (이미 있는 문제는 건너뛰었어요)"
-                reloadQuestions()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                syncStatus = "서버 연결 실패\n저장된 문제로는 계속 풀 수 있어요."
-            } finally {
-                syncing = false
+    /** 이 문제가 이미 서버(공유 문제)에 올라가 있는지 */
+    fun isOnServer(question: Question): Boolean {
+        val key = questionKey(question.questionText)
+        return sharedProblems.any { questionKey(it.problem) == key }
+    }
+
+    /**
+     * 고른 문제들을 서버에 한꺼번에 올린다. 다 끝나면 onDone(성공 개수, 실패 개수).
+     * 올릴 수 없는 문제(정답/해설 없음 등)는 보내지 않고 실패로 센다.
+     */
+    fun uploadQuestions(questions: List<Question>, onDone: (ok: Int, failed: Int) -> Unit) {
+        if (questions.isEmpty()) {
+            onDone(0, 0)
+            return
+        }
+        var ok = 0
+        var failed = 0
+        // 결과는 메인 스레드에서 하나씩 돌아온다
+        fun finishOne(success: Boolean) {
+            if (success) ok++ else failed++
+            if (ok + failed == questions.size) {
+                refreshSharedProblems()
+                onDone(ok, failed)
+            }
+        }
+        questions.forEach { q ->
+            if (q.uploadBlockReason() != null) {
+                finishOne(false)
+            } else {
+                SharedProblemsRepository.uploadToFirebase(q, "사용자") { finishOne(it) }
             }
         }
     }
@@ -211,7 +272,7 @@ class AppState(private val appContext: Context) {
     /** 정답이 아직 입력되지 않은 문제 수 */
     fun unansweredCount(): Int = questions.count { it.correctAnswer.isEmpty() }
 
-    /** 연습 중 틀렸던 계산 문제들 (중복 제거, 최근 순) */
+    /** 연습 중 틀렸던 영어 문제들 (중복 제거, 최근 순) */
     fun wrongProblems(): List<String> =
         records.filter { it.wrong }.sortedByDescending { it.timestamp }.map { it.problem }.distinct()
 }

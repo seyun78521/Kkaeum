@@ -1,5 +1,13 @@
 package com.example.myalarm.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -66,22 +74,42 @@ fun WText(
 fun WakeToggle(
     active: Boolean,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 초록 배경 위에 놓일 때: 켜진 색을 연한 민트로 하고 흰 테두리를 둘러 배경과 구분되게 한다 */
+    onDark: Boolean = false
 ) {
     val track by animateColorAsState(
-        if (active) WakeColors.Green else WakeColors.ToggleOff,
+        when {
+            active && onDark -> Color(0xFF8FDDB9)
+            onDark -> Color.White.copy(alpha = 0.22f)
+            active -> WakeColors.Green
+            else -> WakeColors.ToggleOff
+        },
         label = "toggleTrack"
     )
     val knob by animateDpAsState(
         if (active) 24.dp else 4.dp,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 500f),
         label = "toggleKnob"
     )
+    // 켜고 끌 때 손잡이가 잠깐 납작해졌다가 돌아온다 (처음 그릴 때는 가만히)
+    val squash = remember { Animatable(1f) }
+    var firstDraw by remember { mutableStateOf(true) }
+    LaunchedEffect(active) {
+        if (firstDraw) {
+            firstDraw = false
+            return@LaunchedEffect
+        }
+        squash.animateTo(1.3f, tween(90))
+        squash.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f))
+    }
 
     Box(
         modifier = modifier
             .size(48.dp, 28.dp)
             .clip(CircleShape)
             .background(track)
+            .then(if (onDark) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape) else Modifier)
             .toggleable(
                 value = active,
                 role = Role.Switch,
@@ -92,6 +120,10 @@ fun WakeToggle(
             Modifier
                 .offset(x = knob, y = 4.dp)
                 .size(20.dp)
+                .graphicsLayer {
+                    scaleX = squash.value
+                    scaleY = 2f - squash.value
+                }
                 .shadow(1.dp, CircleShape)
                 .background(Color.White, CircleShape)
         )

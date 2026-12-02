@@ -3,5 +3,4 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ksp) apply false
-    alias(libs.plugins.google.services) apply false // 등록만 하고 실제 적용은 app 모듈에서
 }

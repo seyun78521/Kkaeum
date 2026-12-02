@@ -9,7 +9,7 @@ import androidx.room.RoomDatabase
 // entities = 이 DB 안에 만들 표(테이블) 목록. 지금은 Question 표 하나뿐이다.
 // version = DB 구조의 버전 번호. 구조를 바꾸면 올려야 하지만, 미니멈은 앱 삭제 후 재설치로 해결한다.
 // exportSchema = false : 구조 설명 파일을 따로 내보내지 않는다.
-@Database(entities = [Question::class], version = 2, exportSchema = false)
+@Database(entities = [Question::class], version = 1, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     // Question 표를 다루는 DAO를 돌려준다. (함수 몸체는 Room이 자동으로 만들어 준다)
@@ -33,10 +33,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext, // 화면이 닫혀도 유지되도록 앱 전체의 context를 쓴다
                     AppDatabase::class.java,
                     "question_database"          // 폰에 저장될 DB 파일 이름
-                )
-                    // DB 구조가 달라졌을 때(다른 브랜치 DB가 남아 있는 경우 등) 앱이 꺼지지 않고 DB를 새로 만든다
-                    .fallbackToDestructiveMigration(true)
-                    .build().also { INSTANCE = it } // 만든 것을 INSTANCE에 보관
+                ).build().also { INSTANCE = it } // 만든 것을 INSTANCE에 보관
             }
         }
     }

@@ -1,10 +1,19 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 클라우드 백업·기기 이전에서 DB는 제외한다 (재설치 시 옛 DB 복원으로 앱이 꺼지는 것을 방지) -->
+<?xml version="1.0" encoding="utf-8"?><!--
+   Sample data extraction rules file; uncomment and customize as necessary.
+   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
+   for details.
+-->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="database" path="." />
+        <!-- TODO: Use <include> and <exclude> to control what is backed up.
+        <include .../>
+        <exclude .../>
+        -->
     </cloud-backup>
+    <!--
     <device-transfer>
-        <exclude domain="database" path="." />
+        <include .../>
+        <exclude .../>
     </device-transfer>
+    -->
 </data-extraction-rules>

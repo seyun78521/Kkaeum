@@ -28,11 +28,10 @@ fun SettingsTab(
     Spacer(Modifier.height(12.dp))
 
     HeroCard(color = WakeColors.Deep) {
-        IconBadge(IconName.Settings, Color.White.copy(alpha = 0.1f), Color(0xFF7CE0B7), size = 44.dp, iconSize = 22.dp)
         WText(
             "깨움을 내 생활에\n더 잘 맞춰보세요", 24,
             color = Color.White, weight = FontWeight.ExtraBold,
-            letterSpacing = (-1).sp, modifier = Modifier.padding(top = 24.dp)
+            letterSpacing = (-1).sp
         )
         WText(
             "알람과 문제를 한곳에서 연결하고 정리할 수 있어요.", 12,
@@ -62,7 +61,7 @@ fun SettingsTab(
         SettingRow(
             IconName.Book, WakeColors.BlueBg, WakeColors.Blue,
             "저장된 문제 모아보기",
-            "사진으로 등록한 문제 ${state.questions.size}개 · 틀렸던 문제 ${state.wrongProblems().size}개"
+            "저장한 문제 ${state.questions.size}개 · 틀렸던 문제 ${state.wrongProblems().size}개"
         ) { onOpenPanel(SettingsPanel.Problems) }
     }
 
@@ -74,7 +73,7 @@ fun SettingsTab(
             verticalAlignment = Alignment.Bottom
         ) {
             SectionTitle("나의 알람 그룹", "켜고 끄면 묶인 알람이 함께 바뀌어요", Modifier.weight(1f))
-            Box(Modifier.clickable { onOpenPanel(SettingsPanel.Groups) }) {
+            Box(Modifier.bouncyClickable { onOpenPanel(SettingsPanel.Groups) }) {
                 WText("+ 그룹 추가", 12, color = WakeColors.Green, weight = FontWeight.Bold)
             }
         }
@@ -116,9 +115,9 @@ private fun SettingRow(
 ) {
     Row(
         Modifier
+            .bouncyClickable(pressedScale = 0.97f, onClick = onClick)
             .fillMaxWidth()
             .wakeCard(radius = 22.dp, border = WakeColors.Border)
-            .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
