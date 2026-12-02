@@ -16,6 +16,8 @@ exifinterface = "1.4.2"
 androidxLifecycle = "2.6.2"
 firebaseBom = "34.18.0"
 googleServices = "4.5.0"
+viewpager2 = "1.1.0"
+fragmentKtx = "1.8.5"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -42,6 +44,12 @@ androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterfa
 
 # lifecycleScope(화면 수명에 맞는 코루틴)
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "androidxLifecycle" }
+
+# 화면을 옆으로 밀어 넘기는 ViewPager2
+androidx-viewpager2 = { group = "androidx.viewpager2", name = "viewpager2", version.ref = "viewpager2" }
+
+# Fragment (화면 조각) + by activityViewModels() 같은 Kotlin 도우미
+androidx-fragment-ktx = { group = "androidx.fragment", name = "fragment-ktx", version.ref = "fragmentKtx" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

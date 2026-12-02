@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 세 화면(알람 · 문제 · 해설)을 옆으로 밀어 넘기는 바깥 틀.
+     fitsSystemWindows = 상태바/내비게이션 바 밑으로 내용이 들어가지 않게 여백을 준다.
+     (안쪽 화면들의 xml 에는 따로 넣지 않는다. 여기서 한 번만 준다) -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <!-- 화면이 들어가는 자리. weight=1 = 아래 표시줄을 뺀 나머지 높이를 모두 차지한다 -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/pager"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- 지금 어느 화면인지 보여 주는 표시줄. 예) ● 알람   ○ 문제   ○ 해설 -->
+    <TextView
+        android:id="@+id/pageIndicator"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="12dp"
+        android:textSize="14sp" />
+</LinearLayout>

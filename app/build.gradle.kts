@@ -60,6 +60,10 @@ dependencies {
     // 화면에서 lifecycleScope(코루틴) 사용
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
+    // 화면 3개를 옆으로 밀어 넘기는 ViewPager2 + Fragment
+    implementation(libs.androidx.viewpager2)
+    implementation(libs.androidx.fragment.ktx)
+
     // Firebase (BoM = 버전 묶음. 아래 두 라이브러리는 버전을 따로 적지 않는다)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)       // 로그인 (익명 로그인으로 사용자 구분)

@@ -36,9 +36,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AndroidLab">
 
-        <!-- AlarmListActivity = 앱을 켰을 때 처음 뜨는 화면 (알람 설정) -->
+        <!-- MainPagerActivity = 앱을 켰을 때 처음 뜨는 화면.
+             알람 설정 → 문제 등록·풀이 → 해설 화면을 옆으로 밀어 계속 돌려 본다. -->
         <activity
-            android:name=".alarm.AlarmListActivity"
+            android:name=".MainPagerActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -54,12 +55,6 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
-
-        <!-- 문제 관리 화면 (사진 등록, 정답 입력, 서버 공유). 알람 설정 화면의 버튼으로 연다. -->
-        <activity
-            android:name=".MainActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
 
         <!-- 알람 시각이 되면 불리는 수신기 -->
         <receiver

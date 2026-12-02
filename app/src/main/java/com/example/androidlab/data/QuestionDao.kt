@@ -24,6 +24,10 @@ interface QuestionDao {
     @Query("SELECT * FROM questions WHERE correctAnswer != '' ORDER BY RANDOM() LIMIT 1")
     suspend fun getRandomWithAnswer(): Question?
 
+    // 해설이 저장된 문제 중에서 랜덤으로 1개를 꺼낸다. 없으면 null. (해설 화면의 "다른 문제 해설 보기"에 쓴다)
+    @Query("SELECT * FROM questions WHERE explanation != '' ORDER BY RANDOM() LIMIT 1")
+    suspend fun getRandomWithExplanation(): Question?
+
     // 같은 문제 문장이 이미 저장되어 있는지 센다. (0이면 없음 → 중복 확인에 쓴다)
     @Query("SELECT COUNT(*) FROM questions WHERE questionText = :text")
     suspend fun countByQuestionText(text: String): Int

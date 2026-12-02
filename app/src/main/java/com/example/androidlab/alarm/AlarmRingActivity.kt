@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.example.androidlab.MainPagerActivity
 import com.example.androidlab.R
 import com.example.androidlab.data.AppDatabase
 import com.example.androidlab.data.Question
@@ -24,7 +25,8 @@ import kotlinx.coroutines.launch
 
 /*
  * 알람이 울릴 때 뜨는 화면. 잠금 화면 위에도 뜬다.
- * 흐름: 울림 (밀어서 시작) → 문제 읽기 → 5초 안에 A/B/C 선택 → 정답이면 알람 끄고 해설 표시 / 오답이면 계속 울리고 다음 문제
+ * 흐름: 울림 (밀어서 시작) → 문제 읽기 → 5초 안에 A/B/C 선택 → 정답이면 알람 끄기 / 오답이면 계속 울리고 다음 문제
+ * 해설은 이 화면에 바로 보여 주지 않는다. 닫으면 앱의 문제 화면으로 가고, 옆으로 밀어서 해설 화면에서 본다.
  * 정답이 입력된 문제가 하나도 없으면 문제 없이 끌 수 있는 버튼을 보여 준다. (알람을 끌 방법이 없어지는 것을 막으려는 것이다)
  *
  * 이 파일에 나오는 Kotlin 표기
@@ -61,6 +63,9 @@ class AlarmRingActivity : AppCompatActivity() {
 
     // 알람을 이미 껐는가? (껐다면 소리 멈춤/재개 명령을 보내지 않는다)
     private var alarmStopped = false
+
+    // 정답을 맞힌 문제. 닫을 때 앱 화면에 넘겨서 해설 화면이 보여 줄 수 있게 한다. 못 맞혔으면 null.
+    private var solvedQuestion: Question? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,8 +117,13 @@ class AlarmRingActivity : AppCompatActivity() {
         nextButton.setOnClickListener { loadNextQuestion() }
 
         // 알람을 끄고 화면을 닫는다. 정답을 맞힌 뒤, 또는 문제가 하나도 없을 때 보인다.
+        // 정답을 맞혔다면 앱의 문제 화면으로 이동한다. (그 문제의 해설은 옆으로 밀어서 볼 수 있다)
         closeButton.setOnClickListener {
             stopAlarm()
+            val solved = solvedQuestion
+            if (solved != null) {
+                startActivity(MainPagerActivity.createSolvedIntent(this, solved))
+            }
             finish()
         }
     }
@@ -215,7 +225,7 @@ class AlarmRingActivity : AppCompatActivity() {
     }
 
     // 확정 후 결과 처리.
-    // 정답: 알람을 끄고 해설을 보여 준다 / 오답이나 무응답: 알람이 다시 울리고 "다음 문제" 버튼이 나온다.
+    // 정답: 알람을 끈다 (해설은 앱 화면에서) / 오답이나 무응답: 알람이 다시 울리고 "다음 문제" 버튼이 나온다.
     // (오답일 때는 정답을 알려 주지 않는다. 다음 문제에서 같은 문제가 나와도 답을 외워 풀 수 없게 하려는 것이다)
     private fun showResult(q: Question, readOk: Boolean) {
         val readNote = if (readOk) "" else "(읽기에 실패했습니다. 소리 설정을 확인해 주세요)\n\n"
@@ -223,11 +233,13 @@ class AlarmRingActivity : AppCompatActivity() {
 
         if (selectedAnswer == q.correctAnswer) {
             stopAlarm()
+            solvedQuestion = q
 
+            // 해설은 여기서 보여 주지 않는다. 닫은 뒤 앱 화면에서 옆으로 밀어서 본다.
             var text = readNote + "정답입니다! 알람을 껐습니다.\n\n" +
                     questionToText(q) + "\n\n정답: ${q.correctAnswer}"
             if (q.explanation.isNotEmpty()) {
-                text += "\n\n해설: ${q.explanation}"
+                text += "\n\n해설은 닫은 뒤 앱 화면에서 옆으로 밀어서 볼 수 있습니다."
             }
             solveText.text = text
 
