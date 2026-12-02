@@ -1,6 +1,7 @@
 package com.example.androidlab.tts
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.example.androidlab.data.Question
@@ -11,26 +12,28 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 // 문제 하나를 소리 내어 읽어 주는 클래스. 한 목소리로 읽고, "다 읽을 때까지" 기다린다.
-// TTS 활용
-class QuestionReader(context: Context) {
+// TTS = Text To Speech, 글자를 소리로 바꾸는 안드로이드 기본 기능
+// forAlarm = true 이면 알람 소리 크기(알람 볼륨)로 읽는다. 알람이 울릴 때 미디어 볼륨이 0이어도 들리게 하려는 것이다.
+class QuestionReader(context: Context, private val forAlarm: Boolean = false) {
 
     // "TTS가 준비됐는가?"를 나중에 알려 주는 상자.
     // TTS는 만들자마자 쓸 수 없고, 준비가 끝나야 쓸 수 있다.
     // CompletableDeferred = 준비되면 complete(값)로 채워 두고, await()로 기다릴 수 있는 상자
     private val ready = CompletableDeferred<Boolean>()
 
-    // "이 문장 읽기가 끝났는가?"를 기다리는 상자들. 문장마다 id를 붙여 둔다.
+    // "이 문장 읽기가 끝났는가?"를 기다리는 상자들. 문장마다 이름표(id)를 붙여 둔다.
     // 읽기가 끝나면 listener 가 해당 상자를 채워서(complete) 기다리던 곳을 깨운다.
     // ConcurrentHashMap = 여러 스레드가 동시에 써도 안전한 Map
     private val pending = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
 
-    // 문장 id를 만들 때 쓰는 번호
+    // 문장 이름표를 만들 때 쓰는 번호 (utt1, utt2, ...)
     private var counter = 0
 
-    // TTS 엔진 본체. init 블록에서 만든다
+    // TTS 엔진 본체. init 블록에서 만든다. (? = null일 수도 있다는 뜻)
     private var tts: TextToSpeech? = null
 
     // 문장 하나를 읽는 도중 일어나는 일을 알려 주는 장치
+    // object : 클래스() { } 는 이름 없는 클래스
     private val listener = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) {}
 
@@ -55,12 +58,22 @@ class QuestionReader(context: Context) {
         }
     }
 
-    // 객체가 만들어질 때 한 번 실행
+    // 객체가 만들어질 때 한 번 실행된다. (Java의 생성자와 비슷하다)
     init {
         // { status -> ... } 는 "준비가 끝나면 호출되는 함수"다.
         tts = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.setOnUtteranceProgressListener(listener) // 읽기 끝 알림을 받을 장치 연결
+
+                // 알람용이면 알람 볼륨 스트림으로 읽는다
+                if (forAlarm) {
+                    tts?.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                }
                 ready.complete(true)
             } else {
                 ready.complete(false)
@@ -79,9 +92,9 @@ class QuestionReader(context: Context) {
 
         // 1) 질문 문장을 읽는다. 다 읽을 때까지 기다린다.
         if (!speak(engine, question.questionText, TextToSpeech.QUEUE_FLUSH)) return false
-        delay(300) // 질문과 선택지 사이에 0.3초 대기(tts딜레이 0.5초 추가 = 총 0.8초 대기)
+        delay(300) // 질문과 선택지 사이에 쉰다 (실제로는 약 0.8초로 들린다)
 
-        // 2) 선택지를 하나씩 읽는다. 선택지 사이에도 0.3초 대기.
+        // 2) 선택지를 하나씩 읽는다. 선택지 사이에도 쉰다.
         if (!speak(engine, "A. ${question.choiceA}", TextToSpeech.QUEUE_ADD)) return false
         delay(300)
         if (!speak(engine, "B. ${question.choiceB}", TextToSpeech.QUEUE_ADD)) return false
@@ -113,6 +126,11 @@ class QuestionReader(context: Context) {
             pending.remove(id)
             throw e
         }
+    }
+
+    // 읽는 중인 소리를 멈춘다
+    fun stop() {
+        tts?.stop()
     }
 
     // 다 쓰고 나면 TTS를 완전히 끈다 (화면이 닫힐 때 부른다)

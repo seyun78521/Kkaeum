@@ -1,17 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 앱의 "신분증". 앱 이름, 아이콘, 테마, 첫 화면(시작점)을 시스템에 알려 주는 파일이다. -->
+<!-- 앱의 "신분증". 앱 이름, 아이콘, 테마, 첫 화면(시작점), 필요한 권한을 시스템에 알려 주는 파일이다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- TTS 엔진을 찾도록 시스템에 알린다.
-         안드로이드 11 이상은 앱이 다른 앱(TTS 엔진)을 보려면 이 선언이 필요하다. -->
+    <!-- 알람 관련 권한 -->
+    <!-- 정확한 시각에 알람을 울린다 (Android 12 이상은 설정에서 사용자가 허용해야 한다) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 알림을 보낸다 (Android 13 이상은 실행 중에 사용자 허락을 받는다) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 폰을 켠 뒤 알람을 다시 예약한다 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 알람음을 서비스로 계속 재생한다 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- 잠금 화면 위에 울림 화면을 바로 띄운다 -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- TTS 엔진을 찾을 수 있게 시스템에 알린다.
+         안드로이드 11 이상은 앱이 다른 앱(TTS 엔진)을 보려면 이 선언이 필요하다.
+         빠지면 TTS가 "엔진 없음"으로 실패할 수 있다. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
-    <!-- 개발 중에는 테스트 편의성을 위해 allowBackup="false"유지, 백업을 다시 활성화할지는 추후에 상의 -->
+    <!-- 개발 중에는 테스트 편의성을 위해 allowBackup="false"유지 -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -22,9 +36,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AndroidLab">
 
-        <!-- MainActivity = 앱을 켰을 때 처음 뜨는 화면 -->
+        <!-- AlarmListActivity = 앱을 켰을 때 처음 뜨는 화면 (알람 설정) -->
         <activity
-            android:name=".MainActivity"
+            android:name=".alarm.AlarmListActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -33,6 +47,39 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 알람이 울릴 때 뜨는 화면 (밀어서 시작 → 문제 풀기). 세로 화면으로 고정한다. -->
+        <activity
+            android:name=".alarm.AlarmRingActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait" />
+
+        <!-- 문제 관리 화면 (사진 등록, 정답 입력, 서버 공유). 알람 설정 화면의 버튼으로 연다. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- 알람 시각이 되면 불리는 수신기 -->
+        <receiver
+            android:name=".alarm.AlarmReceiver"
+            android:exported="false" />
+
+        <!-- 폰을 켠 뒤 알람을 다시 예약하는 수신기 -->
+        <receiver
+            android:name=".alarm.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 알람음을 재생하는 서비스 -->
+        <service
+            android:name=".alarm.AlarmSoundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- 카메라로 찍은 사진을 넘겨줄 때 쓰는 파일 공유 설정 -->
         <provider
