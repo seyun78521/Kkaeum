@@ -78,6 +78,10 @@ class AlarmSoundService : Service() {
         // 소리 나는 알람 알림을 이 서비스의 포그라운드 알림으로 띄운다. (알람 알림은 이것 하나뿐)
         // 앱이 백그라운드에 있는 동안에는 이 알림의 소리(시스템이 재생)로 울린다.
         goForeground(AlarmRing.buildNotification(this, alarmId, loud = !inApp))
+        if (!inApp) {
+            // 알림창을 내리면 시스템이 알림 소리를 꺼 버리므로, 소리가 다시 울리게 알림을 주기적으로 갱신한다
+            AlarmRing.startReAlert(this, alarmId)
+        }
         if (inApp) {
             try {
                 startActivity(AlarmRing.ringIntent(this, alarmId))
@@ -168,6 +172,7 @@ class AlarmSoundService : Service() {
     }
 
     override fun onDestroy() {
+        AlarmRing.stopReAlert()
         stopPlayback()
         AlarmVolume.restore(this)
         super.onDestroy()

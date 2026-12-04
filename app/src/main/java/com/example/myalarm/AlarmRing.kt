@@ -11,6 +11,8 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 
@@ -162,10 +164,45 @@ object AlarmRing {
     }
 
     /** 알람 알림을 소리 나는 알림으로 바꾼다. (문제를 다 풀기 전에 다른 화면으로 나갔을 때) */
-    fun postRingNotification(context: Context, alarmId: Int) = notify(context, buildNotification(context, alarmId, loud = true))
+    fun postRingNotification(context: Context, alarmId: Int) {
+        notify(context, buildNotification(context, alarmId, loud = true))
+        startReAlert(context, alarmId)
+    }
 
     /** 알람 알림을 조용한 알림으로 바꾼다. (문제 화면이 보일 때. 소리는 소리 서비스가 이어서 낸다) */
-    fun quietRingNotification(context: Context, alarmId: Int) = notify(context, buildNotification(context, alarmId, loud = false))
+    fun quietRingNotification(context: Context, alarmId: Int) {
+        stopReAlert()
+        notify(context, buildNotification(context, alarmId, loud = false))
+    }
+
+    /** 알림 소리를 다시 울리는 간격. 너무 짧으면 소리가 끊겨 들리고, 너무 길면 멈춘 동안이 길어진다. */
+    private const val RE_ALERT_INTERVAL_MS = 7000L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var reAlertRunnable: Runnable? = null
+
+    /**
+     * 소리 나는 알림을 일정 간격으로 다시 올린다.
+     * 알림창을 내리거나 알림을 보기만 해도 시스템이 그 알림의 소리를 꺼 버리므로,
+     * 문제를 풀 때까지(또는 앱 화면이 보일 때까지) 소리가 다시 울리도록 계속 갱신한다.
+     */
+    fun startReAlert(context: Context, alarmId: Int) {
+        stopReAlert()
+        val app = context.applicationContext
+        val runnable = object : Runnable {
+            override fun run() {
+                notify(app, buildNotification(app, alarmId, loud = true))
+                handler.postDelayed(this, RE_ALERT_INTERVAL_MS)
+            }
+        }
+        reAlertRunnable = runnable
+        handler.postDelayed(runnable, RE_ALERT_INTERVAL_MS)
+    }
+
+    fun stopReAlert() {
+        reAlertRunnable?.let { handler.removeCallbacks(it) }
+        reAlertRunnable = null
+    }
 
     private fun notify(context: Context, notification: Notification) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -178,6 +215,7 @@ object AlarmRing {
 
     /** 문제를 다 풀었을 때: 소리 서비스와 알림을 모두 정리한다. */
     fun dismiss(context: Context, alarmId: Int) {
+        stopReAlert()
         sendToSoundService(context, AlarmSoundService.ACTION_STOP)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID)
