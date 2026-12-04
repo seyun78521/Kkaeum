@@ -47,6 +47,7 @@ class AlarmSoundService : Service() {
 
         if (intent?.action == ACTION_STOP) {
             stopPlayback()
+            AlarmVolume.restore(this)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -86,7 +87,10 @@ class AlarmSoundService : Service() {
             }
         }
 
-        startPlayback(volume / 100f)
+        // 배율이 아니라 "실제 폰의 알람 음량"을 설정한 값으로 맞춘다.
+        // (무음/진동 모드여도 알람 음량이 0이거나 음소거면 안 들리므로 같이 풀어 준다)
+        AlarmVolume.apply(this, volume)
+        startPlayback()
 
         return START_NOT_STICKY
     }
@@ -103,7 +107,7 @@ class AlarmSoundService : Service() {
         }
     }
 
-    private fun startPlayback(volume: Float) {
+    private fun startPlayback() {
         stopPlayback()
         muted = false
 
@@ -118,21 +122,20 @@ class AlarmSoundService : Service() {
             return
         }
 
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
         try {
             mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(
-                            AudioAttributes.CONTENT_TYPE_SONIFICATION
-                        )
-                        .build()
-                )
+                // 알람 스트림(STREAM_ALARM)은 무음/진동 모드의 영향을 받지 않는다
+                setAudioAttributes(attributes)
 
                 setDataSource(this@AlarmSoundService, uri)
                 isLooping = true
-                // 알람마다 설정한 볼륨(0~100%)을 적용한다
-                setVolume(volume, volume)
+                // 앱 안에서 줄이지 않고 최대로 둔다. 크기는 폰의 알람 음량(AlarmVolume)이 정한다.
+                setVolume(1f, 1f)
 
                 setOnPreparedListener {
                     prepared = true
@@ -166,6 +169,7 @@ class AlarmSoundService : Service() {
 
     override fun onDestroy() {
         stopPlayback()
+        AlarmVolume.restore(this)
         super.onDestroy()
     }
 }

@@ -58,6 +58,15 @@ object AlarmRing {
         )
     }
 
+    /**
+     * 시스템이 "알림 소리"를 실제로 내 줄 수 있는 상태인가.
+     * 무음/진동 모드에서는 시스템이 알림 소리를 내지 않으므로, 그때는 소리 서비스(MediaPlayer)가 대신 울려야 한다.
+     */
+    fun notificationCanSound(context: Context): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return am.ringerMode == AudioManager.RINGER_MODE_NORMAL
+    }
+
     /** 소리만 잠시 멈춘다. 소리 서비스는 살아 있으므로 나중에 unmuteSound 로 다시 울릴 수 있다. */
     fun muteSound(context: Context) = sendToSoundService(context, AlarmSoundService.ACTION_MUTE)
 
