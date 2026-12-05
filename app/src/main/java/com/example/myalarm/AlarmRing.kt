@@ -29,6 +29,12 @@ import androidx.core.app.NotificationCompat
  */
 object AlarmRing {
 
+    /**
+     * 시험용 스위치. true 면 알림 소리를 끄고 소리 서비스(MediaPlayer) 소리만으로 알람을 울린다.
+     * 백그라운드에서도 서비스 소리가 들리는지 확인하려는 용도. false 로 바꾸면 이전 동작(알림 소리)으로 돌아간다.
+     */
+    const val SERVICE_SOUND_ONLY = true
+
     const val EXTRA_ALARM_ID = "ringAlarmId"
 
     /** 메인 화면을 열고 문제 창을 띄우는 PendingIntent (full-screen intent 와 알림 누르기에 같이 쓴다) */
@@ -65,6 +71,7 @@ object AlarmRing {
      * 무음/진동 모드에서는 시스템이 알림 소리를 내지 않으므로, 그때는 소리 서비스(MediaPlayer)가 대신 울려야 한다.
      */
     fun notificationCanSound(context: Context): Boolean {
+        if (SERVICE_SOUND_ONLY) return false
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         return am.ringerMode == AudioManager.RINGER_MODE_NORMAL
     }
@@ -83,6 +90,9 @@ object AlarmRing {
 
     /** 소리가 나는 알람 알림 채널 (채널의 소리 설정은 만든 뒤 바꿀 수 없어서 예전 무음 채널과 이름을 다르게 했다) */
     private const val RING_CHANNEL_ID = "wake_alarm_ring_channel"
+
+    /** 시험용(SERVICE_SOUND_ONLY): 팝업은 뜨지만 소리와 진동이 없는 채널 */
+    private const val RING_SILENT_CHANNEL_ID = "wake_alarm_ring_silent_channel"
 
     /** 문제 화면이 보이는 동안 쓰는 조용한 알림 채널 */
     private const val QUIET_CHANNEL_ID = "alarm_service_channel"
@@ -125,6 +135,18 @@ object AlarmRing {
             )
             manager.createNotificationChannel(
                 NotificationChannel(
+                    RING_SILENT_CHANNEL_ID,
+                    "알람 (소리 없음)",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setBypassDnd(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(
                     QUIET_CHANNEL_ID,
                     "알람 소리 서비스",
                     NotificationManager.IMPORTANCE_LOW
@@ -136,7 +158,14 @@ object AlarmRing {
         val name = AlarmScheduler.displayName(alarm?.label)
         val ringPendingIntent = pendingIntent(context, alarmId)
 
-        val builder = NotificationCompat.Builder(context, if (loud) RING_CHANNEL_ID else QUIET_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(
+            context,
+            when {
+                !loud -> QUIET_CHANNEL_ID
+                SERVICE_SOUND_ONLY -> RING_SILENT_CHANNEL_ID
+                else -> RING_CHANNEL_ID
+            }
+        )
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("$name 시간이에요!")
             .setContentText("영어 문제를 풀어야 알람이 꺼져요.")
@@ -149,8 +178,12 @@ object AlarmRing {
         if (loud) {
             builder
                 .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setSound(soundUri, AudioManager.STREAM_ALARM) // 안드로이드 8 미만용
                 .setFullScreenIntent(ringPendingIntent, true)
+            if (SERVICE_SOUND_ONLY) {
+                builder.setSilent(true)
+            } else {
+                builder.setSound(soundUri, AudioManager.STREAM_ALARM) // 안드로이드 8 미만용
+            }
         } else {
             builder
                 .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -159,7 +192,7 @@ object AlarmRing {
 
         val notification = builder.build()
         // 소리 나는 알림은 조용한 알림으로 바뀌거나 지워질 때까지 소리를 계속 반복한다
-        if (loud) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        if (loud && !SERVICE_SOUND_ONLY) notification.flags = notification.flags or Notification.FLAG_INSISTENT
         return notification
     }
 
@@ -188,6 +221,7 @@ object AlarmRing {
      */
     fun startReAlert(context: Context, alarmId: Int) {
         stopReAlert()
+        if (SERVICE_SOUND_ONLY) return
         val app = context.applicationContext
         val runnable = object : Runnable {
             override fun run() {
