@@ -11,6 +11,17 @@ import com.example.myalarm.Problem
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +46,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +62,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myalarm.AlarmItem
@@ -110,6 +123,10 @@ fun WakeApp(state: AppState) {
 
     val selected = state.alarms.firstOrNull { it.id == selectedId }
 
+    // 알람을 지워서 설정 화면이 닫히는 동안에도 마지막 알람을 보여 주기 위해 기억해 둔다
+    var lastSelected by remember { mutableStateOf<AlarmItem?>(null) }
+    SideEffect { if (selected != null) lastSelected = selected }
+
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
@@ -152,69 +169,103 @@ fun WakeApp(state: AppState) {
                 onBell = { showNotifications = true }
             )
 
+            // 0 = 알람 목록, 1 = 알람 설정 화면. 화면을 넘기듯 두 화면이 같이 밀린다.
+            val pushProgress by animateFloatAsState(
+                targetValue = if (selected != null) 1f else 0f,
+                // 탭(알람/문제/기록/설정)을 옮길 때 페이저가 쓰는 기본 애니메이션과 같은 곡선. 튀지 않는다.
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "alarmDetailPush"
+            )
+
             Box(Modifier.weight(1f)) {
-                if (selected != null) {
+                // 알람 목록은 다시 만들지 않고(스크롤 위치 유지, 목록 등장 효과가 다시 나오지 않게) 위치만 옮긴다.
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // 설정 화면이 들어오는 만큼 목록이 오른쪽으로 조금 밀리며 흐려진다
+                            translationX = size.width * 0.3f * pushProgress
+                            alpha = 1f - 0.5f * pushProgress
+                        }
+                ) { page ->
                     val scroll = rememberScrollState()
                     Column(
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(scroll)
                             .padding(horizontal = 20.dp)
+                            .padding(bottom = 24.dp)
+                    ) {
+                        when (page) {
+                            0 -> AlarmsTab(
+                                state = state,
+                                onOpen = { selectedId = it },
+                                onAdd = { showAdd = true },
+                                onToggle = { toggleAlarm(it) },
+                                onToggleAll = { on ->
+                                    state.setAllEnabled(on)
+                                    if (on) ensureExactAlarmPermission(context)
+                                }
+                            )
+
+                            1 -> ProblemsTab(
+                                state = state,
+                                onOpenSaved = { panel = SettingsPanel.Problems },
+                                onOpenUpload = { panel = SettingsPanel.Upload },
+                                onOpenShared = { panel = SettingsPanel.Shared },
+                                onPractice = { practice = it }
+                            )
+
+                            2 -> HistoryTab(state)
+
+                            3 -> SettingsTab(
+                                state = state,
+                                onOpenPanel = { panel = it }
+                            )
+                        }
+                    }
+                }
+
+                val alarm = selected ?: lastSelected
+                // 움직이는 동안(그리고 닫히는 동안)에도 계속 그린다
+                if (pushProgress > 0f && alarm != null) {
+                    val scroll = rememberScrollState()
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                // 왼쪽 화면 밖에서 들어와 제자리로
+                                translationX = -size.width * (1f - pushProgress)
+                            }
+                            .background(WakeColors.Ivory)
+                            // 아래 목록이 터치를 받지 않게 막는다
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { }
+                            .verticalScroll(scroll)
+                            .padding(horizontal = 20.dp)
                             .navigationBarsPadding()
                             .padding(bottom = 24.dp)
                     ) {
                         AlarmDetail(
-                            alarm = selected,
+                            alarm = alarm,
                             onChange = { change(it) },
                             onAskDelete = { showDelete = true }
                         )
                     }
-                } else {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize()
-                    ) { page ->
-                        val scroll = rememberScrollState()
-                        Column(
-                            Modifier
-                                .fillMaxSize()
-                                .verticalScroll(scroll)
-                                .padding(horizontal = 20.dp)
-                                .padding(bottom = 24.dp)
-                        ) {
-                            when (page) {
-                                0 -> AlarmsTab(
-                                    state = state,
-                                    onOpen = { selectedId = it },
-                                    onAdd = { showAdd = true },
-                                    onToggle = { toggleAlarm(it) },
-                                    onToggleAll = { on ->
-                                        state.setAllEnabled(on)
-                                        if (on) ensureExactAlarmPermission(context)
-                                    }
-                                )
-
-                                1 -> ProblemsTab(
-                                    state = state,
-                                    onOpenSaved = { panel = SettingsPanel.Problems },
-                                    onOpenUpload = { panel = SettingsPanel.Upload },
-                                    onOpenShared = { panel = SettingsPanel.Shared },
-                                    onPractice = { practice = it }
-                                )
-
-                                2 -> HistoryTab(state)
-
-                                3 -> SettingsTab(
-                                    state = state,
-                                    onOpenPanel = { panel = it }
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
-            if (selected == null) {
+            AnimatedVisibility(
+                visible = selected == null,
+                enter = expandVertically(tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(300)),
+                exit = shrinkVertically(tween(250, easing = FastOutSlowInEasing)) + fadeOut(tween(200))
+            ) {
                 BottomNav(
                     tab = currentTab,
                     onTab = { target ->

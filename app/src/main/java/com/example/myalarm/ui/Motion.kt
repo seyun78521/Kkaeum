@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
     pressedScale: Float = 0.94f,
+    dampingRatio: Float = 0.45f, // 클수록 덜 튄다 (1f 이면 튀지 않음)
     role: Role? = Role.Button,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -44,7 +45,7 @@ fun Modifier.bouncyClickable(
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = 700f),
+        animationSpec = spring(dampingRatio = dampingRatio, stiffness = 700f),
         label = "pressScale"
     )
     this
