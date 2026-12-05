@@ -9,6 +9,10 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.content.Context
 import android.content.pm.ServiceInfo
 
 class AlarmSoundService : Service() {
@@ -46,8 +50,8 @@ class AlarmSoundService : Service() {
     ): Int {
 
         if (intent?.action == ACTION_STOP) {
+            stopVibration()
             stopPlayback()
-            AlarmVolume.restore(this)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -61,6 +65,7 @@ class AlarmSoundService : Service() {
                 return START_NOT_STICKY
             }
             muted = intent.action == ACTION_MUTE
+            if (muted) stopVibration() else startVibration()
             if (prepared) {
                 if (muted && player.isPlaying) player.pause()
                 if (!muted && !player.isPlaying) player.start()
@@ -78,10 +83,6 @@ class AlarmSoundService : Service() {
         // 소리 나는 알람 알림을 이 서비스의 포그라운드 알림으로 띄운다. (알람 알림은 이것 하나뿐)
         // 앱이 백그라운드에 있는 동안에는 이 알림의 소리(시스템이 재생)로 울린다.
         goForeground(AlarmRing.buildNotification(this, alarmId, loud = !inApp))
-        if (!inApp) {
-            // 알림창을 내리면 시스템이 알림 소리를 꺼 버리므로, 소리가 다시 울리게 알림을 주기적으로 갱신한다
-            AlarmRing.startReAlert(this, alarmId)
-        }
         if (inApp) {
             try {
                 startActivity(AlarmRing.ringIntent(this, alarmId))
@@ -91,10 +92,8 @@ class AlarmSoundService : Service() {
             }
         }
 
-        // 배율이 아니라 "실제 폰의 알람 음량"을 설정한 값으로 맞춘다.
-        // (무음/진동 모드여도 알람 음량이 0이거나 음소거면 안 들리므로 같이 풀어 준다)
-        AlarmVolume.apply(this, volume)
-        startPlayback()
+        startPlayback(volume / 100f)
+        startVibration()
 
         return START_NOT_STICKY
     }
@@ -111,7 +110,7 @@ class AlarmSoundService : Service() {
         }
     }
 
-    private fun startPlayback() {
+    private fun startPlayback(volume: Float) {
         stopPlayback()
         muted = false
 
@@ -126,20 +125,21 @@ class AlarmSoundService : Service() {
             return
         }
 
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-
         try {
             mediaPlayer = MediaPlayer().apply {
-                // 알람 스트림(STREAM_ALARM)은 무음/진동 모드의 영향을 받지 않는다
-                setAudioAttributes(attributes)
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(
+                            AudioAttributes.CONTENT_TYPE_SONIFICATION
+                        )
+                        .build()
+                )
 
                 setDataSource(this@AlarmSoundService, uri)
                 isLooping = true
-                // 앱 안에서 줄이지 않고 최대로 둔다. 크기는 폰의 알람 음량(AlarmVolume)이 정한다.
-                setVolume(1f, 1f)
+                // 알람마다 설정한 볼륨(0~100%)을 적용한다
+                setVolume(volume, volume)
 
                 setOnPreparedListener {
                     prepared = true
@@ -171,10 +171,50 @@ class AlarmSoundService : Service() {
         prepared = false
     }
 
+    private fun vibrator(): Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+
+    /** 알람 진동: 소리/진동/무음 모드와 상관없이 알람 용도로 반복해서 울린다 */
+    private fun startVibration() {
+        try {
+            val v = vibrator() ?: return
+            if (!v.hasVibrator()) return
+            val pattern = longArrayOf(0, 800, 600) // 대기, 진동, 쉼 (처음부터 반복)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = VibrationEffect.createWaveform(pattern, 0)
+                @Suppress("DEPRECATION")
+                v.vibrate(
+                    effect,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(pattern, 0)
+            }
+        } catch (e: Exception) {
+            // 진동을 못 내도 소리는 계속 울린다
+        }
+    }
+
+    private fun stopVibration() {
+        try {
+            vibrator()?.cancel()
+        } catch (e: Exception) {
+        }
+    }
+
     override fun onDestroy() {
+        stopVibration()
         AlarmRing.stopReAlert()
         stopPlayback()
-        AlarmVolume.restore(this)
         super.onDestroy()
     }
 }
