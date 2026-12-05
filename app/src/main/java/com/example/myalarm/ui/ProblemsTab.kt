@@ -1,5 +1,20 @@
 package com.example.myalarm.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
+import com.example.myalarm.Problem
+import com.example.myalarm.questionKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -69,8 +84,29 @@ fun ProblemsTab(
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             state.records.sortedByDescending { it.timestamp }.take(3).forEachIndexed { i, record ->
+                // 오답을 눌렀을 때 다시 풀어 볼 수 있도록, 저장된 문제 중에서 같은 문제를 찾아 둔다 (없으면 null)
+                val retryProblem = if (record.wrong) {
+                    ProblemGenerator.savedPool(state.questions)
+                        .firstOrNull { questionKey(it.text) == questionKey(record.problem) }
+                } else null
                 Box(Modifier.riseIn(delayMillis = i * 60)) {
-                    RecentProblemItem(record = record, todayKey = todayKey)
+                    RecentProblemItem(
+                        record = record,
+                        todayKey = todayKey,
+                        retryProblem = retryProblem,
+                        onRetry = { problem ->
+                            // 그 문제 하나만 듣기 연습으로 다시 푼다
+                            onPractice(
+                                PracticeConfig(
+                                    title = "다시 풀어보기",
+                                    difficulty = Difficulty.NORMAL,
+                                    count = 1,
+                                    customProblems = listOf(problem),
+                                    listening = true
+                                )
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -249,43 +285,107 @@ private fun RandomPracticeCard(state: AppState, onPractice: (PracticeConfig) -> 
 }
 
 @Composable
-private fun RecentProblemItem(record: ProblemRecord, todayKey: String) {
+private fun RecentProblemItem(
+    record: ProblemRecord,
+    todayKey: String,
+    retryProblem: Problem?,
+    onRetry: (Problem) -> Unit
+) {
     val isToday = record.dateKey == todayKey
     val timeLabel = if (isToday) "오늘 풀이" else record.dateKey
+    val canExpand = record.wrong
+    var expanded by rememberSaveable(record.timestamp) { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(if (expanded) 220 else 150, easing = FastOutSlowInEasing),
+        label = "recentArrow"
+    )
+    val redText = Color(0xFFD65A49)
 
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .wakeCard(radius = 18.dp)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconBadge(
-            icon = if (!record.wrong) IconName.Check else IconName.Close,
-            background = if (!record.wrong) WakeColors.Mint else WakeColors.RedBg,
-            tint = if (!record.wrong) WakeColors.Green else WakeColors.RedDark,
-            size = 36.dp, iconSize = 18.dp, radius = 10.dp
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Pill(
-                    if (!record.wrong) "정답" else "오답 (${record.submitted})",
-                    if (!record.wrong) WakeColors.Mint else WakeColors.RedBg,
-                    if (!record.wrong) WakeColors.GreenDark else WakeColors.RedDark
-                )
-                WText(timeLabel, 10, color = WakeColors.Muted)
-            }
-            WText(
-                record.problem, 13, weight = FontWeight.Bold,
-                lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp)
+            .then(
+                if (canExpand) Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { expanded = !expanded } else Modifier
             )
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(
+                icon = if (!record.wrong) IconName.Check else IconName.Close,
+                background = if (!record.wrong) WakeColors.Mint else WakeColors.RedBg,
+                tint = if (!record.wrong) WakeColors.Green else WakeColors.RedDark,
+                size = 36.dp, iconSize = 18.dp, radius = 10.dp
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Pill(
+                        if (!record.wrong) "정답" else "오답 (${record.submitted})",
+                        if (!record.wrong) WakeColors.Mint else WakeColors.RedBg,
+                        if (!record.wrong) WakeColors.GreenDark else WakeColors.RedDark
+                    )
+                    WText(timeLabel, 10, color = WakeColors.Muted)
+                }
+                WText(
+                    record.problem, 13, weight = FontWeight.Bold,
+                    lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            if (canExpand) {
+                WIcon(
+                    IconName.Chevron, 14.dp, Color(0xFF9AA6A0),
+                    Modifier
+                        .padding(start = 8.dp)
+                        .rotate(arrowRotation)
+                )
+            }
+        }
+
+        if (canExpand) {
+            // 틀린 문제를 누르면 아래로 늘어나면서 "다시 풀어보기" 버튼이 나온다
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(tween(240, easing = LinearEasing)),
+                exit = shrinkVertically(
+                    animationSpec = tween(160, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(tween(160, easing = LinearEasing))
+            ) {
+                Box(
+                    Modifier
+                        .padding(top = 12.dp)
+                        .fillMaxWidth()
+                        .then(
+                            if (retryProblem != null) Modifier.bouncyClickable { onRetry(retryProblem) }
+                            else Modifier
+                        )
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(WakeColors.RedBg)
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    WText(
+                        if (retryProblem != null) "다시 풀어보기" else "저장된 문제를 찾을 수 없어요",
+                        13,
+                        color = if (retryProblem != null) redText else WakeColors.Muted,
+                        weight = FontWeight.ExtraBold
+                    )
+                }
+            }
         }
     }
 }
