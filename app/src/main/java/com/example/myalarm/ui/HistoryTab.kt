@@ -1,6 +1,17 @@
 package com.example.myalarm.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +25,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -25,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myalarm.AlarmScheduler
 import com.example.myalarm.AppStore
+import com.example.myalarm.ProblemRecord
+import com.example.myalarm.SHARED_IMPORT_PREFIX
+import com.example.myalarm.questionKey
 import java.util.Calendar
 import java.util.Locale
 
@@ -297,45 +317,107 @@ fun HistoryTab(state: AppState) {
             val date = record.dateKey.split("-").let {
                 if (it.size == 3) "${it[1].toIntOrNull() ?: 0}월 ${it[2].toIntOrNull() ?: 0}일" else ""
             }
+            // 풀이 기록에는 해설이 없으므로, 저장된 문제에서 같은 문제를 찾아 해설을 가져온다.
+            // 해설이 비어 있거나 "공유받은 문제" 표시뿐이면 해설 없음으로 본다.
+            val explanation = state.questions
+                .firstOrNull { questionKey(it.questionText) == questionKey(record.problem) }
+                ?.explanation
+                ?.takeIf { it.isNotBlank() && !it.startsWith(SHARED_IMPORT_PREFIX) }
+            WrongProblemCard(record = record, date = date, explanation = explanation)
+        }
+    }
+}
+
+/** 틀린 문제 한 칸. 누르면 아래로 늘어나면서 해설이 나오고, 다시 누르면 접힌다. */
+@Composable
+private fun WrongProblemCard(record: ProblemRecord, date: String, explanation: String?) {
+    var expanded by rememberSaveable(record.timestamp) { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(if (expanded) 220 else 150, easing = FastOutSlowInEasing),
+        label = "wrongCardArrow"
+    )
+    val redText = Color(0xFFD65A49)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .wakeCard(radius = 22.dp)
+            // indication = null: 누를 때 생기는 물결(눌림) 효과를 끈다
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { expanded = !expanded }
+            .padding(16.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(WakeColors.RedBg)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    WText("오답", 10, color = redText, weight = FontWeight.Bold)
+                }
+                WText(record.category, 10, color = WakeColors.Muted, weight = FontWeight.Medium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WText(date, 10, color = Color(0xFF9AA6A0))
+                WIcon(
+                    IconName.Chevron, 14.dp, Color(0xFF9AA6A0),
+                    Modifier.rotate(arrowRotation)
+                )
+            }
+        }
+        WText(
+            record.problem, 18, weight = FontWeight.ExtraBold,
+            letterSpacing = (-0.4).sp, modifier = Modifier.padding(top = 16.dp)
+        )
+        Row(
+            Modifier
+                .padding(top = 16.dp)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            WText("내 답 ", 12, color = WakeColors.Muted)
+            Text2(record.submitted, WakeColors.Red, struck = true)
+            WText("   정답 ", 12, color = WakeColors.Muted)
+            Text2(record.answer, WakeColors.Green, struck = false)
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            // 칸이 커지는 건 이 효과 하나뿐이다. (바깥 칸에 animateContentSize 를 또 걸면 두 효과가 어긋난다)
+            // 위에서부터 아래로 펼쳐지고, 접힐 때는 위로 말려 올라간다.
+            enter = expandVertically(
+                animationSpec = tween(240, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Top
+            ) + fadeIn(tween(240, easing = LinearEasing)),
+            exit = shrinkVertically(
+                animationSpec = tween(160, easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Top
+            ) + fadeOut(tween(160, easing = LinearEasing))
+        ) {
             Column(
                 Modifier
+                    .padding(top = 14.dp)
                     .fillMaxWidth()
-                    .wakeCard(radius = 22.dp)
-                    .padding(16.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(WakeColors.RedBg)
+                    .padding(14.dp)
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(WakeColors.RedBg)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            WText("오답", 10, color = Color(0xFFD65A49), weight = FontWeight.Bold)
-                        }
-                        WText(record.category, 10, color = WakeColors.Muted, weight = FontWeight.Medium)
-                    }
-                    WText(date, 10, color = Color(0xFF9AA6A0))
-                }
+                WText("해설", 10, color = redText, weight = FontWeight.Bold)
                 WText(
-                    record.problem, 18, weight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp, modifier = Modifier.padding(top = 16.dp)
+                    explanation ?: "해설이 없어요", 12,
+                    color = if (explanation != null) WakeColors.Subtle else WakeColors.Muted,
+                    lineHeight = 19.sp,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
-                Row(
-                    Modifier
-                        .padding(top = 16.dp)
-                        .fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    WText("내 답 ", 12, color = WakeColors.Muted)
-                    Text2(record.submitted, WakeColors.Red, struck = true)
-                    WText("   정답 ", 12, color = WakeColors.Muted)
-                    Text2(record.answer, WakeColors.Green, struck = false)
-                }
             }
         }
     }
