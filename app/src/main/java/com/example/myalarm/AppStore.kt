@@ -52,7 +52,8 @@ object AppStore {
                 dateKey = dateKey(now),
                 problem = problem.text,
                 submitted = firstWrong ?: "",
-                answer = problem.answer.toString(),
+                // 저장한 문제(영어 문제)의 정답은 stringAnswer 에 있다. answer(Int)는 숫자 문제용이라 기본값이 0이다.
+                answer = problem.stringAnswer.ifEmpty { problem.answer.toString() },
                 category = problem.category,
                 wrong = firstWrong != null,
                 timestamp = now
