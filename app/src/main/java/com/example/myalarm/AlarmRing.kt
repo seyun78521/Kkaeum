@@ -108,7 +108,12 @@ object AlarmRing {
      * loud = false: 소리 없는 알림. 문제 화면이 보이는 동안 쓴다. (그동안은 소리 서비스가 울린다)
      *   소리 서비스가 살아 있으려면 알림이 꼭 하나 있어야 해서 지우지 않고 조용한 알림으로 바꿔 둔다.
      */
-    fun buildNotification(context: Context, alarmId: Int, loud: Boolean): Notification {
+    fun buildNotification(
+        context: Context,
+        alarmId: Int,
+        loud: Boolean,
+        fullScreen: Boolean = true
+    ): Notification {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -176,12 +181,13 @@ object AlarmRing {
             .addAction(android.R.drawable.ic_menu_edit, "문제 풀기", ringPendingIntent)
 
         if (loud) {
-            builder
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setFullScreenIntent(ringPendingIntent, true)
-            if (SERVICE_SOUND_ONLY) {
-                builder.setSilent(true)
-            } else {
+            builder.setPriority(NotificationCompat.PRIORITY_MAX)
+            // 알람이 처음 울릴 때만 화면을 띄운다. 문제를 풀다가 화면을 끈 뒤 다시 올리는 알림에는
+            // 쓰지 않는다. (쓰면 화면이 꺼진 채로 앱이 바로 다시 떠서 소리 대신 문제가 반복된다)
+            if (fullScreen) builder.setFullScreenIntent(ringPendingIntent, true)
+            // SERVICE_SOUND_ONLY 일 때 소리는 무음 채널(RING_SILENT_CHANNEL_ID)이 막는다.
+            // setSilent(true)는 팝업/전체 화면 알림(화면 켜기)까지 억제할 수 있어서 여기서는 쓰지 않는다.
+            if (!SERVICE_SOUND_ONLY) {
                 builder.setSound(soundUri, AudioManager.STREAM_ALARM) // 안드로이드 8 미만용
             }
         } else {
@@ -197,8 +203,8 @@ object AlarmRing {
     }
 
     /** 알람 알림을 소리 나는 알림으로 바꾼다. (문제를 다 풀기 전에 다른 화면으로 나갔을 때) */
-    fun postRingNotification(context: Context, alarmId: Int) {
-        notify(context, buildNotification(context, alarmId, loud = true))
+    fun postRingNotification(context: Context, alarmId: Int, fullScreen: Boolean = true) {
+        notify(context, buildNotification(context, alarmId, loud = true, fullScreen = fullScreen))
         startReAlert(context, alarmId)
     }
 
@@ -225,7 +231,7 @@ object AlarmRing {
         val app = context.applicationContext
         val runnable = object : Runnable {
             override fun run() {
-                notify(app, buildNotification(app, alarmId, loud = true))
+                notify(app, buildNotification(app, alarmId, loud = true, fullScreen = false))
                 handler.postDelayed(this, RE_ALERT_INTERVAL_MS)
             }
         }

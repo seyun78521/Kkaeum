@@ -295,13 +295,11 @@ fun AlarmRingOverlay(alarmId: Int, onDone: () -> Unit) {
                     // 화면이 안 보이는 앱의 소리는 시스템이 음소거하므로(AudioHardening), 소리 서비스는 멈추고
                     // 시스템이 재생하는 "소리 나는 알림"으로 울린다. (두 소리가 겹치지 않게)
                     speaker.stop()
-                    if (AlarmRing.notificationCanSound(context)) {
-                        AlarmRing.muteSound(context)
-                    } else {
-                        // 무음/진동 모드에서는 알림 소리가 나지 않으므로 소리 서비스가 계속 울린다
-                        AlarmRing.unmuteSound(context)
-                    }
-                    AlarmRing.postRingNotification(context, alarmId)
+                    // 시험 모드(SERVICE_SOUND_ONLY): 알림은 소리가 없으니 소리 서비스가 계속 울려야 한다
+                    if (AlarmRing.SERVICE_SOUND_ONLY) AlarmRing.unmuteSound(context)
+                    else AlarmRing.muteSound(context)
+                    // 화면을 끈 상태에서는 앱을 다시 띄우지 않는다 (fullScreen = false)
+                    AlarmRing.postRingNotification(context, alarmId, fullScreen = false)
                     // 카운트다운이 안 보는 사이에 끝나 버리지 않게 "준비됐나요?"로 되돌린다
                     if (latestStep == RingStep.Countdown) step = RingStep.Ready
                 }
