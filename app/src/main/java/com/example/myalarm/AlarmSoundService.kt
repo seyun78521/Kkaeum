@@ -5,10 +5,16 @@ import android.app.Notification
 import android.app.Service
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.view.KeyEvent
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -19,6 +25,9 @@ class AlarmSoundService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
     private var prepared = false
+
+    /** 알람이 울리는 동안 다른 앱(유튜브 등)의 소리를 멈추게 하려고 잡아 두는 오디오 포커스 */
+    private var focusRequest: AudioFocusRequest? = null
 
     /** 문제 창이 보이는 동안(TTS 가 읽는 동안) 소리만 잠시 멈춘 상태인지 */
     private var muted = false
@@ -94,6 +103,7 @@ class AlarmSoundService : Service() {
 
         startPlayback(volume / 100f)
         startVibration()
+        wakeScreen()
 
         return START_NOT_STICKY
     }
@@ -113,6 +123,7 @@ class AlarmSoundService : Service() {
     private fun startPlayback(volume: Float) {
         stopPlayback()
         muted = false
+        requestAlarmFocus()
 
         val uri = RingtoneManager.getDefaultUri(
             RingtoneManager.TYPE_ALARM
@@ -159,7 +170,63 @@ class AlarmSoundService : Service() {
         }
     }
 
+    /**
+     * 오디오 포커스를 요청한다. 다른 앱(유튜브 등)은 이 요청을 받으면 소리를 멈추거나 줄인다.
+     * 문제를 읽는 동안 소리만 mute 해도 포커스는 그대로 잡고 있고, 알람이 완전히 끝날 때(stopPlayback) 돌려준다.
+     */
+    private fun requestAlarmFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener { }
+                    .build()
+                focusRequest = request
+                am.requestAudioFocus(request)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            }
+            // 포커스를 잡아도 다른 앱이 계속 재생 중이면 "일시정지" 키를 보낸다 (보조 수단)
+            Handler(Looper.getMainLooper()).postDelayed({ pauseOtherMedia(am) }, 700L)
+        } catch (e: Exception) {
+            // 포커스를 못 잡아도 알람 소리는 계속 울린다
+        }
+    }
+
+    /** 다른 앱(유튜브 등)이 아직 소리를 내고 있으면 미디어 일시정지 키를 보낸다 */
+    private fun pauseOtherMedia(am: AudioManager) {
+        try {
+            if (!am.isMusicActive) return
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
+        } catch (e: Exception) {
+            // 일시정지 키를 못 보내도 알람은 계속 울린다
+        }
+    }
+
+    private fun abandonAlarmFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (e: Exception) {
+        }
+        focusRequest = null
+    }
+
     private fun stopPlayback() {
+        abandonAlarmFocus()
         mediaPlayer?.let {
             if (it.isPlaying) {
                 it.stop()
@@ -169,6 +236,20 @@ class AlarmSoundService : Service() {
 
         mediaPlayer = null
         prepared = false
+    }
+
+    /** 화면이 꺼져 있으면 켠다. (전체 화면 알림이 막혀도 화면은 켜지게 하는 보조 수단) 10초 뒤 자동 해제 */
+    private fun wakeScreen() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            @Suppress("DEPRECATION")
+            pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "myalarm:ringWake"
+            ).acquire(10_000L)
+        } catch (e: Exception) {
+            // 화면을 못 켜도 소리와 진동은 계속 울린다
+        }
     }
 
     private fun vibrator(): Vibrator? =
