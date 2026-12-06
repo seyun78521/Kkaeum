@@ -5,7 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.animation.AccelerateInterpolator
+import android.os.SystemClock
+import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,18 +25,23 @@ import java.util.TimeZone
 class MainActivity : AppCompatActivity() {
 
     private lateinit var state: AppState
+    private var splashStartedAt = 0L
+
+    companion object {
+        // 체크 표시 애니메이션(약 670ms)이 끝난 뒤 첫 화면을 그린다.
+        private const val SPLASH_MIN_VISIBLE_MS = 670L
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        splashStartedAt = SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
 
         TimeZone.setDefault(AlarmScheduler.koreaTimeZone)
         enableEdgeToEdge()
-        playSplashExitAnimation()
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 this, Manifest.permission.POST_NOTIFICATIONS
@@ -53,28 +59,34 @@ class MainActivity : AppCompatActivity() {
                 WakeApp(state)
             }
         }
+
+        holdSplashUntilCheckAnimationFinishes()
     }
 
     /**
-     * 스플래시 화면이 사라질 때: 아이콘은 살짝 커지고, 화면 전체는 서서히 투명해지며 앱 화면이 드러난다.
-     * (아이콘 자체의 움직임은 res/drawable/splash_icon_animated.xml, 안드로이드 12 이상에서만 동작)
+     * 스플래시를 직접 움직이거나 페이드하지 않는다.
+     * 체크 애니메이션이 끝날 때까지 첫 앱 프레임만 잠시 보류하고,
+     * 이후 스플래시는 Android/One UI의 기본 전환으로 자동 종료된다.
      */
-    private fun playSplashExitAnimation() {
+    private fun holdSplashUntilCheckAnimationFinishes() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        splashScreen.setOnExitAnimationListener { splashView ->
-            splashView.iconView?.animate()
-                ?.scaleX(1.25f)
-                ?.scaleY(1.25f)
-                ?.setDuration(220L)
-                ?.setInterpolator(AccelerateInterpolator())
-                ?.start()
-            splashView.animate()
-                .alpha(0f)
-                .setDuration(220L)
-                .setInterpolator(AccelerateInterpolator())
-                .withEndAction { splashView.remove() }
-                .start()
+
+        val decorView = window.decorView
+        val listener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val elapsed = SystemClock.elapsedRealtime() - splashStartedAt
+                if (elapsed < SPLASH_MIN_VISIBLE_MS) {
+                    decorView.postInvalidateOnAnimation()
+                    return false
+                }
+
+                if (decorView.viewTreeObserver.isAlive) {
+                    decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                }
+                return true
+            }
         }
+        decorView.viewTreeObserver.addOnPreDrawListener(listener)
     }
 
     /** 이미 메인 화면이 열려 있을 때 알람이 울리거나 알림을 누르면 여기로 들어온다 */
