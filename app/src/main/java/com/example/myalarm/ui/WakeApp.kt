@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -184,7 +185,7 @@ fun WakeApp(state: AppState) {
                             .verticalScroll(scroll)
                             .heightIn(min = viewportHeight + 1.dp)
                             .padding(horizontal = 20.dp)
-                            .padding(bottom = 24.dp)
+                            .padding(bottom = ListBottomPadding)
                     ) {
                         when (page) {
                             0 -> AlarmsTab(
@@ -217,6 +218,19 @@ fun WakeApp(state: AppState) {
                     }
                 }
 
+                // 목록이 아래 메뉴에서 딱 잘려 보이지 않게, 아래끝을 배경색으로 서서히 흐리게 한다.
+                // (터치는 막지 않는다)
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(BottomFadeHeight)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(WakeColors.Ivory.copy(alpha = 0f), WakeColors.Ivory)
+                            )
+                        )
+                )
             }
 
             // 설정 화면이 이 위를 덮으므로 아래 메뉴는 그대로 둔다 (사라지게 하면 아래 목록이 같이 움직인다)
@@ -473,16 +487,20 @@ private fun RoundIconButton(icon: IconName, onClick: () -> Unit) {
 }
 
 /**
- * 카메라 버튼 크기 설정. 아래 4개만 바꾸면 위치, 옆 빈자리, 아이콘 크기가 같이 맞춰진다.
+ * 카메라 버튼 크기 설정. 아래 3개만 바꾸면 위치, 아이콘 크기, 목록 아래 흐림 길이가 같이 맞춰진다.
  */
 // 1. 카메라 버튼 전체 지름 (테두리 포함)
-private val CameraButtonSize = 66.dp
+private val CameraButtonSize = 64.dp
 // 2. 버튼을 둘러싼 노란 테두리 두께
 private val CameraBorderWidth = 6.dp
 // 3. 버튼 윗끝이 흰 메뉴 바 윗면보다 위로 올라오는 높이 (테두리 포함)
-private val CameraProtrusion = 28.dp
-// 4. 버튼 좌우(흰 메뉴 바 위)에 보이는 노란 빈 공간의 두께
-private val CameraSideGap = 10.dp
+private val CameraProtrusion = 26.dp
+
+/** 목록 아래끝이 배경색으로 흐려지는 구간의 높이. 흰 메뉴 바 바로 위에서 시작하고, 버튼이 튀어나온 높이의 2배라서 버튼 테두리 둘레가 자연스럽게 이어진다. */
+private val BottomFadeHeight = CameraProtrusion * 2f
+
+/** 목록 맨 아래 여백. 끝까지 내리면 마지막 내용이 흐려지는 구간 위에 온전히 보인다. */
+private val ListBottomPadding = BottomFadeHeight + 12.dp
 
 /** 흰 메뉴 바 높이 */
 private val NavBarHeight = 72.dp
@@ -496,7 +514,6 @@ private val CameraButtonBottomOffset = NavBarHeight + CameraProtrusion - CameraB
 @Composable
 private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(CameraSideGap))
         Column(
             Modifier
                 .fillMaxWidth()

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,6 +46,9 @@ import com.example.myalarm.questionKey
 import java.util.Calendar
 import java.util.Locale
 
+/** 달력 날짜 동그라미 크기. 성공한 날을 잇는 초록 띠의 두께도 이 값이다. */
+private val CalendarDaySize = 32.dp
+
 @Composable
 fun HistoryTab(state: AppState) {
     val tz = AlarmScheduler.koreaTimeZone
@@ -52,14 +56,30 @@ fun HistoryTab(state: AppState) {
     val year = cal.get(Calendar.YEAR)
     val month = cal.get(Calendar.MONTH) + 1
     val today = cal.get(Calendar.DAY_OF_MONTH)
-    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
     val monthPrefix = String.format(Locale.US, "%04d-%02d-", year, month)
 
-    // 이번 달 1일이 무슨 요일인지 (일요일 시작 달력)
-    val firstWeekday = Calendar.getInstance(tz).apply {
+    // 달력에 보여 줄 달 (monthOffset: 0 = 이번 달, -1 = 지난달 ...)
+    var monthOffset by rememberSaveable { mutableStateOf(0) }
+    val viewCal = Calendar.getInstance(tz).apply {
         timeInMillis = state.now
         set(Calendar.DAY_OF_MONTH, 1)
-    }.get(Calendar.DAY_OF_WEEK) - 1
+        add(Calendar.MONTH, monthOffset)
+    }
+    val viewYear = viewCal.get(Calendar.YEAR)
+    val viewMonth = viewCal.get(Calendar.MONTH) + 1
+    val viewDaysInMonth = viewCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val viewFirstWeekday = viewCal.get(Calendar.DAY_OF_WEEK) - 1 // 일요일 시작 달력
+    val viewPrefix = String.format(Locale.US, "%04d-%02d-", viewYear, viewMonth)
+
+    // 그 달에 한 번에 끈 날 / 틀린 문제가 있던 날
+    val viewSuccessDays = state.successDays
+        .filter { it.startsWith(viewPrefix) }
+        .mapNotNull { it.takeLast(2).toIntOrNull() }
+        .toSet()
+    val viewWrongDays = state.records
+        .filter { it.wrong && it.dateKey.startsWith(viewPrefix) }
+        .mapNotNull { it.dateKey.takeLast(2).toIntOrNull() }
+        .toSet()
 
     val successDaysInMonth = state.successDays
         .filter { it.startsWith(monthPrefix) }
@@ -76,17 +96,6 @@ fun HistoryTab(state: AppState) {
         streak++
         streakCal.add(Calendar.DAY_OF_YEAR, -1)
     }
-
-    // 성공률 = 한 번에 끈 날 ÷ 이번 달에 앱을 쓰기 시작한 날부터 오늘까지의 날 수
-    // (1일부터 세면, 이번 달 중간에 처음 쓴 사람은 첫날 성공해도 성공률이 낮게 나온다)
-    val firstActiveDay = (
-        successDaysInMonth +
-            state.records.map { it.dateKey }
-                .filter { it.startsWith(monthPrefix) }
-                .mapNotNull { it.takeLast(2).toIntOrNull() }
-        ).minOrNull()
-    val activeDays = if (firstActiveDay == null) 0 else today - firstActiveDay + 1
-    val successRate = if (activeDays <= 0) 0 else (successDaysInMonth.size * 100 / activeDays).coerceAtMost(100)
 
     val thirtyDaysAgo = state.now - 30L * 24 * 60 * 60 * 1000
     val recent = state.records.filter { it.timestamp >= thirtyDaysAgo }
@@ -151,13 +160,14 @@ fun HistoryTab(state: AppState) {
             Column(Modifier.weight(1f)) {
                 WText("한 번에 끈 날", 16, weight = FontWeight.ExtraBold)
                 WText(
-                    "문제를 틀리지 않고 알람을 해제한 날짜예요", 11,
+                    "초록은 한 번에 끈 날, 빨간 점은 틀린 날", 11,
                     color = WakeColors.Muted, modifier = Modifier.padding(top = 4.dp)
                 )
             }
             IconBadge(IconName.Calendar, WakeColors.Mint, WakeColors.Green, size = 40.dp, iconSize = 19.dp)
         }
 
+        // 달력 윗줄: 이전 달 / 년월 / 다음 달
         Row(
             Modifier
                 .padding(top = 20.dp)
@@ -165,12 +175,13 @@ fun HistoryTab(state: AppState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            WText("${year}년 ${month}월", 14, weight = FontWeight.ExtraBold)
-            Pill("성공률 ${successRate}%", Color(0xFFEDF8F3), WakeColors.Green)
+            MonthArrow(forward = false, enabled = true) { monthOffset-- }
+            WText("${viewYear}년 ${viewMonth}월", 14, weight = FontWeight.ExtraBold)
+            MonthArrow(forward = true, enabled = monthOffset < 0) { monthOffset++ }
         }
 
         Row(Modifier
-            .padding(top = 16.dp)
+            .padding(top = 12.dp)
             .fillMaxWidth()) {
             listOf("일", "월", "화", "수", "목", "금", "토").forEach { day ->
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -180,7 +191,7 @@ fun HistoryTab(state: AppState) {
         }
 
         // 날짜 칸: 앞쪽 빈칸 + 1일부터 말일까지
-        val cells: List<Int?> = List(firstWeekday) { null } + (1..daysInMonth).map { it }
+        val cells: List<Int?> = List(viewFirstWeekday) { null } + (1..viewDaysInMonth).map { it }
         Column(
             Modifier.padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -191,55 +202,82 @@ fun HistoryTab(state: AppState) {
                         val day = week.getOrNull(i)
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             if (day != null) {
-                                val isToday = day == today
-                                val isSuccess = day in successDaysInMonth
+                                val isToday = monthOffset == 0 && day == today
+                                val isFuture = monthOffset == 0 && day > today
+                                val isSuccess = day in viewSuccessDays
+                                val isMiss = !isSuccess && day in viewWrongDays
+                                // 이어서 성공한 날은 옆 칸과 초록 띠로 이어 붙인다 (같은 줄 안에서만)
+                                val joinLeft = isSuccess && i > 0 && (day - 1) in viewSuccessDays
+                                val joinRight = isSuccess && i < 6 && (day + 1) in viewSuccessDays
+
                                 Box(
                                     Modifier
-                                        .size(32.dp)
-                                        .then(
-                                            when {
-                                                isToday -> Modifier
-                                                    .border(4.dp, Color(0xFFE4F3EC), CircleShape)
-                                                    .background(WakeColors.Deep, CircleShape)
-                                                isSuccess -> Modifier.background(Color(0xFFDFF4EA), CircleShape)
-                                                else -> Modifier
-                                            }
-                                        ),
+                                        .fillMaxWidth()
+                                        .height(CalendarDaySize),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    WText(
-                                        "$day", 12,
-                                        color = when {
-                                            isToday -> Color.White
-                                            isSuccess -> Color(0xFF11815A)
-                                            else -> Color(0xFF6F7D76)
-                                        },
-                                        weight = FontWeight.SemiBold,
-                                        align = TextAlign.Center
-                                    )
+                                    if (joinLeft) {
+                                        Box(
+                                            Modifier
+                                                .align(Alignment.CenterStart)
+                                                .fillMaxWidth(0.5f)
+                                                .fillMaxHeight()
+                                                .background(WakeColors.Green)
+                                        )
+                                    }
+                                    if (joinRight) {
+                                        Box(
+                                            Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .fillMaxWidth(0.5f)
+                                                .fillMaxHeight()
+                                                .background(WakeColors.Green)
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .size(CalendarDaySize)
+                                            // 오늘은 테두리로 표시한다: 성공 전은 짙은 초록, 성공했으면 연두색
+                                            .then(
+                                                if (isToday) {
+                                                    Modifier.border(
+                                                        2.dp,
+                                                        if (isSuccess) Color(0xFFBCE8D3) else WakeColors.Deep,
+                                                        CircleShape
+                                                    )
+                                                } else Modifier
+                                            )
+                                            .then(if (isSuccess) Modifier.background(WakeColors.Green, CircleShape) else Modifier),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        WText(
+                                            "$day", 12,
+                                            color = when {
+                                                isSuccess -> Color.White
+                                                isToday -> WakeColors.Deep
+                                                isFuture -> Color(0xFFB5BFBA)
+                                                else -> Color(0xFF6F7D76)
+                                            },
+                                            weight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            align = TextAlign.Center
+                                        )
+                                        // 틀린 문제가 있던 날은 숫자 아래에 빨간 점
+                                        if (isMiss) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .padding(bottom = 3.dp)
+                                                    .size(4.dp)
+                                                    .background(WakeColors.Red, CircleShape)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-
-        Row(
-            Modifier
-                .padding(top = 16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .size(10.dp)
-                    .background(Color(0xFFBCE8D3), CircleShape)
-            )
-            WText(
-                "  초록색 날짜는 한 번에 알람을 끈 날이에요", 10,
-                color = Color(0xFF74837C), weight = FontWeight.Medium
-            )
         }
     }
 
@@ -322,6 +360,23 @@ fun HistoryTab(state: AppState) {
                 ?.takeIf { it.isNotBlank() && !it.startsWith(SHARED_IMPORT_PREFIX) }
             WrongProblemCard(record = record, date = date, explanation = explanation)
         }
+    }
+}
+
+/** 달력 윗줄의 이전 달/다음 달 화살표. 다음 달이 없으면(이번 달) 흐리게 하고 눌리지 않게 한다. */
+@Composable
+private fun MonthArrow(forward: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .bouncyClickable(enabled = enabled, shape = CircleShape, onClick = onClick)
+            .size(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        WIcon(
+            IconName.Chevron, 16.dp,
+            if (enabled) Color(0xFF506159) else Color(0xFFD3DAD6),
+            Modifier.rotate(if (forward) 0f else 180f)
+        )
     }
 }
 
