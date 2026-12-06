@@ -10,27 +10,18 @@ import android.widget.Toast
 import com.example.myalarm.Problem
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -45,13 +36,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,9 +54,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myalarm.AlarmItem
@@ -106,6 +99,7 @@ fun ensureExactAlarmPermission(context: Context): Boolean {
     return true
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WakeApp(state: AppState) {
     val context = LocalContext.current
@@ -128,6 +122,13 @@ fun WakeApp(state: AppState) {
     var lastSelected by remember { mutableStateOf<AlarmItem?>(null) }
     SideEffect { if (selected != null) lastSelected = selected }
 
+    // 알람 설정 시트. 닫을 때 아래로 내려가는 애니메이션을 보여 주려고 상태를 여기서 들고 있는다.
+    val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    /** 설정 시트를 아래로 내리고 나서 선택을 지운다 (바로 지우면 내려가는 모습 없이 사라진다) */
+    fun closeDetail() {
+        scope.launch { detailSheetState.hide() }.invokeOnCompletion { selectedId = null }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
@@ -136,8 +137,7 @@ fun WakeApp(state: AppState) {
     }
 
     BackHandler(enabled = practice != null) { practice = null }
-    BackHandler(enabled = practice == null && selected != null) { selectedId = null }
-    BackHandler(enabled = practice == null && selected == null && currentTab != 0) {
+    BackHandler(enabled = practice == null && selectedId == null && currentTab != 0) {
         scope.launch { pagerState.animateScrollToPage(0) }
     }
 
@@ -162,42 +162,27 @@ fun WakeApp(state: AppState) {
         Column(Modifier.fillMaxSize()) {
             Header(
                 tab = currentTab,
-                selected = selected,
                 hasNotice = state.alarms.any { it.enabled } || state.sharedProblems.isNotEmpty(),
                 now = state.now,
-                onBack = { selectedId = null },
-                onToggleSelected = { selected?.let { toggleAlarm(it.id) } },
                 onBell = { showNotifications = true }
             )
 
-            // 0 = 알람 목록, 1 = 알람 설정 화면. 화면을 넘기듯 두 화면이 같이 밀린다.
-            val pushProgress by animateFloatAsState(
-                targetValue = if (selected != null) 1f else 0f,
-                // 탭(알람/문제/기록/설정)을 옮길 때 페이저가 쓰는 기본 애니메이션과 같은 곡선. 튀지 않는다.
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "alarmDetailPush"
-            )
-
             Box(Modifier.weight(1f)) {
-                // 알람 목록은 다시 만들지 않고(스크롤 위치 유지, 목록 등장 효과가 다시 나오지 않게) 위치만 옮긴다.
+                // 설정 화면이 위를 덮어도 목록은 그대로 둔다(스크롤 위치 유지, 목록 등장 효과가 다시 나오지 않게).
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            // 설정 화면이 들어오는 만큼 목록이 오른쪽으로 조금 밀리며 흐려진다
-                            translationX = size.width * 0.3f * pushProgress
-                            alpha = 1f - 0.5f * pushProgress
-                        }
+                    modifier = Modifier.fillMaxSize()
                 ) { page ->
                     val scroll = rememberScrollState()
+                    // 내용이 화면보다 짧은 탭(설정 등)도 끝에서 늘어나는 효과가 나오게, 내용 높이를 화면보다 1dp 크게 잡는다.
+                    // (스크롤할 길이가 조금이라도 있어야 안드로이드가 끝에서 늘어나는 효과를 보여 준다. 1dp 라서 눈에는 안 보인다)
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val viewportHeight = maxHeight
                     Column(
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(scroll)
+                            .heightIn(min = viewportHeight + 1.dp)
                             .padding(horizontal = 20.dp)
                             .padding(bottom = 24.dp)
                     ) {
@@ -229,51 +214,62 @@ fun WakeApp(state: AppState) {
                             )
                         }
                     }
-                }
-
-                val alarm = selected ?: lastSelected
-                // 움직이는 동안(그리고 닫히는 동안)에도 계속 그린다
-                if (pushProgress > 0f && alarm != null) {
-                    val scroll = rememberScrollState()
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                // 왼쪽 화면 밖에서 들어와 제자리로
-                                translationX = -size.width * (1f - pushProgress)
-                            }
-                            .background(WakeColors.Ivory)
-                            // 아래 목록이 터치를 받지 않게 막는다
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { }
-                            .verticalScroll(scroll)
-                            .padding(horizontal = 20.dp)
-                            .navigationBarsPadding()
-                            .padding(bottom = 24.dp)
-                    ) {
-                        AlarmDetail(
-                            alarm = alarm,
-                            onChange = { change(it) },
-                            onAskDelete = { showDelete = true }
-                        )
                     }
                 }
+
             }
 
-            AnimatedVisibility(
-                visible = selected == null,
-                enter = expandVertically(tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(300)),
-                exit = shrinkVertically(tween(250, easing = FastOutSlowInEasing)) + fadeOut(tween(200))
+            // 설정 화면이 이 위를 덮으므로 아래 메뉴는 그대로 둔다 (사라지게 하면 아래 목록이 같이 움직인다)
+            BottomNav(
+                tab = currentTab,
+                onTab = { target ->
+                    scope.launch { pagerState.animateScrollToPage(target) }
+                }
+            )
+        }
+
+        // 카메라 버튼: 아래 메뉴 위로 튀어나오게 따로 얹는다. 메뉴 안에 두면 메뉴 밖으로 나간 윗부분은
+        // 터치가 안 되고, 튀어나온 높이만큼 메뉴 영역이 커져 버튼 좌우 빈 공간이 두꺼워지기 때문이다.
+        CameraButton(
+            onClick = { showScanner = true },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = CameraButtonBottomOffset)
+        )
+
+        // ---------- 알람 설정: 아래에서 올라오는 시트 ----------
+        // 알람을 지워서 닫히는 동안에도 마지막 알람을 보여 주려고 lastSelected 를 쓴다
+        val detailAlarm = selected ?: lastSelected
+        if (selectedId != null && detailAlarm != null) {
+            ModalBottomSheet(
+                onDismissRequest = { selectedId = null },
+                sheetState = detailSheetState,
+                containerColor = WakeColors.Ivory,
+                dragHandle = null // 위의 손잡이 바는 없앤다 (모서리는 다른 시트와 같은 기본 모양)
             ) {
-                BottomNav(
-                    tab = currentTab,
-                    onTab = { target ->
-                        scope.launch { pagerState.animateScrollToPage(target) }
-                    },
-                    onCamera = { showScanner = true }
-                )
+                Column(
+                    Modifier
+                        // 다른 시트(93%)와 달리 올라올 수 있는 가장 높이(상태바 바로 아래)까지 채운다.
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 20.dp) // 손잡이가 있던 자리
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(bottom = 24.dp)
+                ) {
+                    DetailHeader(
+                        alarm = detailAlarm,
+                        onClose = { closeDetail() },
+                        onToggle = { if (selected != null) toggleAlarm(detailAlarm.id) }
+                    )
+                    AlarmDetail(
+                        alarm = detailAlarm,
+                        onChange = { change(it) },
+                        onAskDelete = { showDelete = true }
+                    )
+                }
             }
         }
 
@@ -301,7 +297,7 @@ fun WakeApp(state: AppState) {
                 onConfirm = {
                     state.delete(selected.id)
                     showDelete = false
-                    selectedId = null
+                    closeDetail()
                 }
             )
         }
@@ -375,11 +371,8 @@ fun WakeApp(state: AppState) {
 @Composable
 private fun Header(
     tab: Int,
-    selected: AlarmItem?,
     hasNotice: Boolean,
     now: Long,
-    onBack: () -> Unit,
-    onToggleSelected: () -> Unit,
     onBell: () -> Unit
 ) {
     Row(
@@ -389,69 +382,78 @@ private fun Header(
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (selected != null) {
-            RoundIconButton(IconName.ArrowLeft, onBack)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp)
-            ) {
-                WText("변경사항 자동 저장", 12, color = Color(0xFF77847E), weight = FontWeight.SemiBold)
-                WText(
-                    "알람 설정", 20, weight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.8).sp, modifier = Modifier.padding(top = 4.dp)
-                )
+        Column(Modifier.weight(1f)) {
+            val dateText = SimpleDateFormat("M월 d일 EEEE", Locale.KOREAN).apply {
+                timeZone = com.example.myalarm.AlarmScheduler.koreaTimeZone
+            }.format(Date(now))
+            val hour = java.util.Calendar.getInstance(
+                com.example.myalarm.AlarmScheduler.koreaTimeZone
+            ).apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY)
+            val greeting = when {
+                hour < 12 -> "좋은 아침이에요"
+                hour < 18 -> "좋은 오후예요"
+                else -> "좋은 저녁이에요"
             }
-            WakeToggle(active = selected.enabled, onToggle = onToggleSelected)
-        } else {
-            Column(Modifier.weight(1f)) {
-                val dateText = SimpleDateFormat("M월 d일 EEEE", Locale.KOREAN).apply {
-                    timeZone = com.example.myalarm.AlarmScheduler.koreaTimeZone
-                }.format(Date(now))
-                val hour = java.util.Calendar.getInstance(
-                    com.example.myalarm.AlarmScheduler.koreaTimeZone
-                ).apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY)
-                val greeting = when {
-                    hour < 12 -> "좋은 아침이에요"
-                    hour < 18 -> "좋은 오후예요"
-                    else -> "좋은 저녁이에요"
-                }
 
-                WText(
-                    when (tab) {
-                        1 -> "두뇌 깨우기"
-                        2 -> "나의 기상 리포트"
-                        3 -> "나에게 맞는 깨움"
-                        else -> dateText
-                    },
-                    12, color = Color(0xFF77847E), weight = FontWeight.SemiBold
+            WText(
+                when (tab) {
+                    1 -> "두뇌 깨우기"
+                    2 -> "나의 기상 리포트"
+                    3 -> "나에게 맞는 깨움"
+                    else -> dateText
+                },
+                12, color = Color(0xFF77847E), weight = FontWeight.SemiBold
+            )
+            WText(
+                when (tab) {
+                    1 -> "문제 연습"
+                    2 -> "기록"
+                    3 -> "설정"
+                    else -> greeting
+                },
+                24, weight = FontWeight.ExtraBold,
+                letterSpacing = (-1).sp, modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        Box {
+            RoundIconButton(IconName.Bell, onBell)
+            if (hasNotice) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 10.dp)
+                        .size(9.dp)
+                        .background(Color.White, CircleShape)
+                        .padding(1.5.dp)
+                        .background(Color(0xFFF06A5D), CircleShape)
                 )
-                WText(
-                    when (tab) {
-                        1 -> "문제 연습"
-                        2 -> "기록"
-                        3 -> "설정"
-                        else -> greeting
-                    },
-                    24, weight = FontWeight.ExtraBold,
-                    letterSpacing = (-1).sp, modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-            Box {
-                RoundIconButton(IconName.Bell, onBell)
-                if (hasNotice) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 10.dp)
-                            .size(9.dp)
-                            .background(Color.White, CircleShape)
-                            .padding(1.5.dp)
-                            .background(Color(0xFFF06A5D), CircleShape)
-                    )
-                }
             }
         }
+    }
+}
+
+/** 알람 설정 시트의 윗줄: 닫기, 제목, 켜기/끄기 */
+@Composable
+private fun DetailHeader(alarm: AlarmItem, onClose: () -> Unit, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RoundIconButton(IconName.ArrowLeft, onClose)
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 12.dp)
+        ) {
+            WText("변경사항 자동 저장", 12, color = Color(0xFF77847E), weight = FontWeight.SemiBold)
+            WText(
+                "알람 설정", 20, weight = FontWeight.ExtraBold,
+                letterSpacing = (-0.8).sp, modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        WakeToggle(active = alarm.enabled, onToggle = onToggle)
     }
 }
 
@@ -470,47 +472,50 @@ private fun RoundIconButton(icon: IconName, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun BottomNav(tab: Int, onTab: (Int) -> Unit, onCamera: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier
-            .fillMaxWidth()
-            .height(91.dp)) {
-            Column(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .background(Color.White)
-            ) {
-                HorizontalDivider(color = Color(0xFFE5ECE8))
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    NavItem(IconName.Home, "알람", tab == 0) { onTab(0) }
-                    NavItem(IconName.Book, "문제", tab == 1) { onTab(1) }
-                    Spacer(Modifier.width(56.dp))
-                    NavItem(IconName.Chart, "기록", tab == 2) { onTab(2) }
-                    NavItem(IconName.Settings, "설정", tab == 3) { onTab(3) }
-                }
-            }
+/**
+ * 카메라 버튼 크기 설정. 아래 4개만 바꾸면 위치, 옆 빈자리, 아이콘 크기가 같이 맞춰진다.
+ */
+// 1. 카메라 버튼 전체 지름 (테두리 포함)
+private val CameraButtonSize = 66.dp
+// 2. 버튼을 둘러싼 노란 테두리 두께
+private val CameraBorderWidth = 6.dp
+// 3. 버튼 윗끝이 흰 메뉴 바 윗면보다 위로 올라오는 높이 (테두리 포함)
+private val CameraProtrusion = 28.dp
+// 4. 버튼 좌우(흰 메뉴 바 위)에 보이는 노란 빈 공간의 두께
+private val CameraSideGap = 10.dp
 
-            Box(
+/** 흰 메뉴 바 높이 */
+private val NavBarHeight = 72.dp
+
+/** 아이콘은 테두리 안쪽 지름의 절반 크기 (버튼이나 테두리를 바꾸면 같이 변한다) */
+private val CameraIconSize = (CameraButtonSize - CameraBorderWidth * 2) / 2
+
+/** 버튼 아래끝이 흰 메뉴 바 아래에서 떨어진 거리 (위 값들로 계산) */
+private val CameraButtonBottomOffset = NavBarHeight + CameraProtrusion - CameraButtonSize
+
+@Composable
+private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(CameraSideGap))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(NavBarHeight)
+                .background(Color.White)
+        ) {
+            HorizontalDivider(color = Color(0xFFE5ECE8))
+            Row(
                 Modifier
-                    .bouncyClickable(shape = CircleShape, onClick = onCamera)
-                    .align(Alignment.TopCenter)
-                    .size(56.dp)
-                    .shadow(8.dp, CircleShape)
-                    .background(WakeColors.Green, CircleShape)
-                    .border(5.dp, WakeColors.Ivory, CircleShape)
-                    .clip(CircleShape),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceAround
             ) {
-                WIcon(IconName.Camera, 23.dp, Color.White)
+                NavItem(IconName.Home, "알람", tab == 0) { onTab(0) }
+                NavItem(IconName.Book, "문제", tab == 1) { onTab(1) }
+                Spacer(Modifier.width(CameraButtonSize)) // 카메라 버튼 자리
+                NavItem(IconName.Chart, "기록", tab == 2) { onTab(2) }
+                NavItem(IconName.Settings, "설정", tab == 3) { onTab(3) }
             }
         }
         Box(
@@ -519,6 +524,28 @@ private fun BottomNav(tab: Int, onTab: (Int) -> Unit, onCamera: () -> Unit) {
                 .windowInsetsBottomHeight(WindowInsets.navigationBars)
                 .background(Color.White)
         )
+    }
+}
+
+@Composable
+private fun CameraButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .bouncyClickable(shape = CircleShape, onClick = onClick)
+            .size(CameraButtonSize)
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                // 기본(검정 100%)보다 연하게. 더 연하게/진하게 하려면 alpha 만 바꾸면 된다
+                ambientColor = Color.Black.copy(alpha = 0.4f),
+                spotColor = Color.Black.copy(alpha = 0.4f)
+            )
+            .background(WakeColors.Green, CircleShape)
+            .border(CameraBorderWidth, WakeColors.Ivory, CircleShape)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        WIcon(IconName.Camera, CameraIconSize, Color.White)
     }
 }
 

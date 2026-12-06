@@ -1,6 +1,11 @@
 package com.example.myalarm.ui
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -39,6 +44,24 @@ object WakeColors {
     val ToggleOff = Color(0xFFD8D6E0)
 }
 
+/** 처음에 빠르게 움직이다 끝에서 부드럽게 멈추는 곡선 (앱을 열고 닫을 때의 느낌) */
+val LaunchEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/**
+ * 시트가 올라오고 내려갈 때의 움직임. 머티리얼 기본값은 스프링이라 끝에서 오래 끌리는데,
+ * 여기서는 시간이 정해진 부드러운 곡선(위 [LaunchEasing])으로 바꾼다.
+ * ModalBottomSheet 가 테마의 motionScheme 에서 이 값을 가져가므로, 앱의 모든 시트에 한 번에 적용된다.
+ * (위치·크기가 바뀌는 움직임(spatial)만 바꾸고, 색·투명도 같은 나머지는 머티리얼 기본값 그대로다)
+ *
+ * 시트 속도를 바꾸려면 아래 숫자(ms)만 고치면 된다.
+ */
+private val WakeMotion: MotionScheme = object : MotionScheme by MotionScheme.standard() {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = tween(360, easing = LaunchEasing)
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = tween(300, easing = LaunchEasing)
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = tween(460, easing = LaunchEasing)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WakeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -50,6 +73,7 @@ fun WakeTheme(content: @Composable () -> Unit) {
             surface = Color.White,
             onSurface = WakeColors.Ink
         ),
+        motionScheme = WakeMotion,
         content = content
     )
 }
