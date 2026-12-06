@@ -139,10 +139,10 @@ fun Modifier.wakeCard(
     val shape = RoundedCornerShape(radius)
     return this
         .shadow(
-            elevation = 3.dp,
+            elevation = 6.dp,
             shape = shape,
-            ambientColor = Color(0x1A2C453A),
-            spotColor = Color(0x1A2C453A)
+            ambientColor = Color(0x332C453A),   // 20%
+            spotColor = Color(0x402C453A)       // 25%
         )
         .clip(shape)
         .background(background)
