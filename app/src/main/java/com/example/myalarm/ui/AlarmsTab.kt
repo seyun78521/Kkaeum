@@ -178,7 +178,7 @@ private fun AlarmRow(
     val dim by animateFloatAsState(if (alarm.enabled) 1f else 0.55f, label = "alarmDim")
     Column(
         modifier
-            .bouncyClickable(pressedScale = 0.98f, dampingRatio = 0.9f, onClick = onOpen)
+            .bouncyClickable(shape = RoundedCornerShape(22.dp), pressedScale = 0.98f, dampingRatio = 0.9f, onClick = onOpen)
             .fillMaxWidth()
             .alpha(dim)
             .wakeCard(border = if (alarm.enabled) Color(0xFFE2EBE6) else Color(0xFFEDF0EE))

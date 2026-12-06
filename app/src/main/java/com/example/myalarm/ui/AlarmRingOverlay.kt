@@ -416,9 +416,9 @@ private fun ListeningQuizCard(
             )
             WText(title, 24, weight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
 
-            // 문제가 바뀔 때마다 새로 떠오르며 등장한다
+            // 문제가 바뀔 때마다 새로 그려진다
             key(round) {
-                Column(Modifier.riseIn(distance = 28.dp)) {
+                Column {
                     ListeningPanel(phase, secondsLeft, readFailed, problem.text)
 
                     WText(

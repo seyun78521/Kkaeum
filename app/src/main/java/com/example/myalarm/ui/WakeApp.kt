@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.pager.HorizontalPager
@@ -458,7 +459,7 @@ private fun Header(
 private fun RoundIconButton(icon: IconName, onClick: () -> Unit) {
     Box(
         Modifier
-            .bouncyClickable(onClick = onClick)
+            .bouncyClickable(shape = CircleShape, onClick = onClick)
             .size(44.dp)
             .shadow(2.dp, CircleShape)
             .background(Color.White, CircleShape)
@@ -500,7 +501,7 @@ private fun BottomNav(tab: Int, onTab: (Int) -> Unit, onCamera: () -> Unit) {
 
             Box(
                 Modifier
-                    .bouncyClickable(onClick = onCamera)
+                    .bouncyClickable(shape = CircleShape, onClick = onCamera)
                     .align(Alignment.TopCenter)
                     .size(56.dp)
                     .shadow(8.dp, CircleShape)
@@ -526,7 +527,7 @@ private fun NavItem(icon: IconName, label: String, active: Boolean, onClick: () 
     val color = if (active) WakeColors.Green else Color(0xFF9AA6A0)
     Column(
         Modifier
-            .bouncyClickable(onClick = onClick)
+            .bouncyClickable(fillEffect = false, onClick = onClick) // 커지고 초록이 되는 표시가 이미 있어서 회색 효과는 뺀다
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

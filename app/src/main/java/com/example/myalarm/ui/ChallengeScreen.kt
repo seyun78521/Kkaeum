@@ -156,7 +156,7 @@ fun ChallengeScreen(
                 if (onClose != null) {
                     Box(
                         Modifier
-                            .bouncyClickable(onClick = onClose)
+                            .bouncyClickable(shape = RoundedCornerShape(12.dp), onClick = onClose)
                             .size(36.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFFF5F4F7)),
@@ -191,8 +191,8 @@ fun ChallengeScreen(
                 )
             }
 
-            // 문제가 바뀔 때마다 문제와 보기가 새로 떠오르며 등장한다
-            key(index) { Column(Modifier.riseIn(distance = 28.dp)) {
+            // 문제가 바뀔 때마다 문제와 보기가 새로 그려진다
+            key(index) { Column {
             Box(
                 Modifier
                     .padding(vertical = 20.dp)
@@ -350,7 +350,7 @@ fun ChallengeScreen(
                 Box(
                     Modifier
                         .padding(top = 12.dp)
-                        .bouncyClickable { submit() }
+                        .bouncyClickable(shape = RoundedCornerShape(12.dp)) { submit() }
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(WakeColors.Green)
@@ -411,7 +411,7 @@ fun NoProblemsScreen(title: String, onDismiss: () -> Unit) {
             Box(
                 Modifier
                     .padding(top = 24.dp)
-                    .bouncyClickable(onClick = onDismiss)
+                    .bouncyClickable(shape = RoundedCornerShape(12.dp), onClick = onDismiss)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(WakeColors.Green)

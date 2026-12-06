@@ -150,7 +150,7 @@ fun AlarmFinishCard(period: DayPeriod, perfect: Boolean, onClose: () -> Unit) {
                 Box(
                     Modifier
                         .padding(top = 24.dp)
-                        .bouncyClickable(onClick = onClose)
+                        .bouncyClickable(shape = RoundedCornerShape(14.dp), onClick = onClose)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(WakeColors.Green)

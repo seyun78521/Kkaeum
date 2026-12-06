@@ -9,8 +9,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.rotate
 import com.example.myalarm.Problem
@@ -61,7 +59,7 @@ fun ProblemsTab(
     Spacer(Modifier.height(8.dp))
 
     // ---- 맨 위: 내 문제 중 랜덤으로 하나 풀어보기 ----
-    Box(Modifier.riseIn()) { RandomPracticeCard(state, onPractice) }
+    RandomPracticeCard(state, onPractice)
     Spacer(Modifier.height(28.dp))
 
     // ---- 1. 최근에 풀었던 문제 (오늘 아침 / 최근 풀이) ----
@@ -83,13 +81,13 @@ fun ProblemsTab(
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            state.records.sortedByDescending { it.timestamp }.take(3).forEachIndexed { i, record ->
+            state.records.sortedByDescending { it.timestamp }.take(3).forEach { record ->
                 // 오답을 눌렀을 때 다시 풀어 볼 수 있도록, 저장된 문제 중에서 같은 문제를 찾아 둔다 (없으면 null)
                 val retryProblem = if (record.wrong) {
                     ProblemGenerator.savedPool(state.questions)
                         .firstOrNull { questionKey(it.text) == questionKey(record.problem) }
                 } else null
-                Box(Modifier.riseIn(delayMillis = i * 60)) {
+                Box {
                     RecentProblemItem(
                         record = record,
                         todayKey = todayKey,
@@ -168,8 +166,8 @@ fun ProblemsTab(
     } else {
         // 문제 탭에는 최신 공유 문제 몇 개만 보여 주고, 나머지는 "더 보기" 화면에서 본다
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            state.sharedProblems.take(SHARED_PREVIEW_COUNT).forEachIndexed { i, shared ->
-                Box(Modifier.riseIn(delayMillis = 120 + i * 60)) { SharedProblemCard(
+            state.sharedProblems.take(SHARED_PREVIEW_COUNT).forEach { shared ->
+                Box { SharedProblemCard(
                     shared = shared,
                     isAlreadySaved = state.questions.any { it.questionText == shared.problem },
                     onImport = { state.importSharedProblem(shared) }
@@ -181,7 +179,7 @@ fun ProblemsTab(
             Box(
                 Modifier
                     .padding(top = 12.dp)
-                    .bouncyClickable(onClick = onOpenShared)
+                    .bouncyClickable(shape = RoundedCornerShape(14.dp), onClick = onOpenShared)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White)
@@ -202,7 +200,7 @@ fun ProblemsTab(
         Row(
             Modifier
                 .padding(top = 20.dp)
-                .bouncyClickable(onClick = onOpenUpload)
+                .bouncyClickable(shape = RoundedCornerShape(14.dp), onClick = onOpenUpload)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(WakeColors.Mint)
@@ -255,7 +253,7 @@ private fun RandomPracticeCard(state: AppState, onPractice: (PracticeConfig) -> 
         }
         Box(
             Modifier
-                .bouncyClickable(enabled = pool.isNotEmpty()) {
+                .bouncyClickable(shape = RoundedCornerShape(12.dp), enabled = pool.isNotEmpty()) {
                     // 저장한 문제를 무작위 순서로 섞어 듣기 연습으로 푼다. ("다른 문제"를 누르면 다음 문제)
                     // 가능하면 방금 처음 풀었던 문제로 시작하지 않는다
                     val first = pool.filter { it.text != lastText }.ifEmpty { pool }.random()
@@ -307,10 +305,9 @@ private fun RecentProblemItem(
             .fillMaxWidth()
             .wakeCard(radius = 18.dp)
             .then(
-                if (canExpand) Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { expanded = !expanded } else Modifier
+                if (canExpand) Modifier.fillClickable(shape = RoundedCornerShape(18.dp)) {
+                    expanded = !expanded
+                } else Modifier
             )
             .padding(14.dp)
     ) {
@@ -370,7 +367,7 @@ private fun RecentProblemItem(
                         .padding(top = 12.dp)
                         .fillMaxWidth()
                         .then(
-                            if (retryProblem != null) Modifier.bouncyClickable { onRetry(retryProblem) }
+                            if (retryProblem != null) Modifier.bouncyClickable(shape = RoundedCornerShape(14.dp)) { onRetry(retryProblem) }
                             else Modifier
                         )
                         .clip(RoundedCornerShape(14.dp))
@@ -450,7 +447,7 @@ fun SharedProblemCard(
         ) {
             Box(
                 Modifier
-                    .bouncyClickable(enabled = !imported) {
+                    .bouncyClickable(shape = RoundedCornerShape(12.dp), enabled = !imported) {
                         onImport()
                         imported = true
                     }

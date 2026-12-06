@@ -127,7 +127,7 @@ fun WakeTimePickerDialog(
 private fun DialogButton(text: String, bg: Color, fg: Color, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
-            .bouncyClickable(onClick = onClick)
+            .bouncyClickable(shape = RoundedCornerShape(16.dp), onClick = onClick)
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
             .padding(vertical = 15.dp),

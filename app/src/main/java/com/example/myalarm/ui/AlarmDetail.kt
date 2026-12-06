@@ -254,7 +254,7 @@ fun AlarmDetail(
         Row(
             Modifier
                 .padding(top = 16.dp)
-                .bouncyClickable(onClick = onAskDelete)
+                .bouncyClickable(shape = RoundedCornerShape(16.dp), onClick = onAskDelete)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.White)

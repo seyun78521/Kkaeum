@@ -10,8 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -343,11 +340,8 @@ private fun WrongProblemCard(record: ProblemRecord, date: String, explanation: S
         Modifier
             .fillMaxWidth()
             .wakeCard(radius = 22.dp)
-            // indication = null: 누를 때 생기는 물결(눌림) 효과를 끈다
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { expanded = !expanded }
+            // 누른 자리에서 회색이 퍼지는 눌림 효과 (카드 크기는 그대로)
+            .fillClickable(shape = RoundedCornerShape(22.dp)) { expanded = !expanded }
             .padding(16.dp)
     ) {
         Row(

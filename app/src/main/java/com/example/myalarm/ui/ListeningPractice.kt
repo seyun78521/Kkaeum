@@ -125,7 +125,7 @@ fun ListeningPracticeScreen(
             WText("랜덤 문제 한 판", 24, weight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
 
             key(index) {
-                Column(Modifier.riseIn(distance = 28.dp)) {
+                Column {
                     PracticePanel(phase, isRight, readFailed, problem)
 
                     listOf(
@@ -286,7 +286,7 @@ private fun PracticeButton(
 ) {
     Box(
         modifier
-            .bouncyClickable(enabled = enabled, onClick = onClick)
+            .bouncyClickable(shape = RoundedCornerShape(16.dp), enabled = enabled, onClick = onClick)
             .clip(RoundedCornerShape(16.dp))
             .background(if (enabled) bg else bg.copy(alpha = 0.6f))
             .padding(vertical = 15.dp),

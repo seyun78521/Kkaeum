@@ -63,7 +63,7 @@ fun QuestionCard(
             ) {
                 Box(
                     Modifier
-                        .bouncyClickable { confirmDelete = !confirmDelete }
+                        .bouncyClickable(shape = RoundedCornerShape(10.dp)) { confirmDelete = !confirmDelete }
                         .clip(RoundedCornerShape(10.dp))
                         .padding(6.dp)
                 ) {
@@ -109,7 +109,7 @@ fun QuestionCard(
                 val on = question.correctAnswer == letter
                 Box(
                     Modifier
-                        .bouncyClickable { onSetAnswer(letter) }
+                        .bouncyClickable(shape = RoundedCornerShape(10.dp)) { onSetAnswer(letter) }
                         .boing(on, peak = 1.15f)
                         .size(width = 44.dp, height = 34.dp)
                         .clip(RoundedCornerShape(10.dp))

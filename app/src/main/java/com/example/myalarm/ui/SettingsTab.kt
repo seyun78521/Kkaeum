@@ -115,7 +115,7 @@ private fun SettingRow(
 ) {
     Row(
         Modifier
-            .bouncyClickable(pressedScale = 0.97f, onClick = onClick)
+            .bouncyClickable(shape = RoundedCornerShape(22.dp), pressedScale = 0.97f, onClick = onClick)
             .fillMaxWidth()
             .wakeCard(radius = 22.dp, border = WakeColors.Border)
             .padding(16.dp),
