@@ -113,7 +113,7 @@ fun WakeApp(state: AppState) {
     var showNotifications by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<SettingsPanel?>(null) }
-    var showScanner by remember { mutableStateOf(false) }
+    var showScanner by rememberSaveable { mutableStateOf(false) }
     var practice by remember { mutableStateOf<PracticeConfig?>(null) }
 
     val selected = state.alarms.firstOrNull { it.id == selectedId }

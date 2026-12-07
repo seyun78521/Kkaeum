@@ -1,5 +1,6 @@
 package com.kkaeum.alarm.ui
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,9 +47,15 @@ fun ScannerSheet(state: AppState, onDismiss: () -> Unit, onOpenProblems: () -> U
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<QuestionImporter.Result?>(null) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    // 카메라 앱이 떠 있는 동안 우리 앱이 회전/메모리 정리로 다시 만들어져도 사진 위치를 잃지 않도록 저장한다
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
-    fun runImport(uris: List<Uri>) {
+    // 찍은 임시 사진 정리 (캐시 폴더 camera/ 안의 파일은 이 화면에서만 쓴다)
+    fun deleteCameraFiles() {
+        File(context.cacheDir, "camera").listFiles()?.forEach { it.delete() }
+    }
+
+    fun runImport(uris: List<Uri>, deleteAfter: Boolean = false) {
         if (uris.isEmpty() || running) return
         running = true
         result = null
@@ -62,10 +70,11 @@ fun ScannerSheet(state: AppState, onDismiss: () -> Unit, onOpenProblems: () -> U
                 state.reloadQuestions()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                result = QuestionImporter.Result(0, listOf(e.message ?: "알 수 없는 오류"))
+            } catch (e: Throwable) {
+                result = QuestionImporter.Result(0, listOf(e.message ?: e.javaClass.simpleName))
             } finally {
                 running = false
+                if (deleteAfter) deleteCameraFiles()
             }
         }
     }
@@ -78,16 +87,27 @@ fun ScannerSheet(state: AppState, onDismiss: () -> Unit, onOpenProblems: () -> U
         ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = cameraUri
-        if (success && uri != null) runImport(listOf(uri))
+        cameraUri = null
+        if (success && uri != null) runImport(listOf(uri), deleteAfter = true)
+        else deleteCameraFiles() // 촬영 취소: 만들어 둔 빈 파일 정리
     }
 
     fun launchCamera() {
-        // 찍은 사진은 캐시 폴더의 임시 파일에 저장된다 (file_paths.xml 의 camera 폴더)
-        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-        val file = File.createTempFile("capture_", ".jpg", dir)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        cameraUri = uri
-        takePicture.launch(uri)
+        try {
+            // 찍은 사진은 캐시 폴더의 임시 파일에 저장된다 (file_paths.xml 의 camera 폴더)
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File.createTempFile("capture_", ".jpg", dir)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraUri = uri
+            takePicture.launch(uri)
+        } catch (e: ActivityNotFoundException) {
+            // 카메라 앱이 없거나 비활성화된 기기
+            deleteCameraFiles()
+            result = QuestionImporter.Result(0, listOf("카메라 앱을 열 수 없어요. '앨범에서 선택'을 이용해 주세요."))
+        } catch (e: Exception) {
+            deleteCameraFiles()
+            result = QuestionImporter.Result(0, listOf("카메라를 시작하지 못했어요: ${e.message ?: e.javaClass.simpleName}"))
+        }
     }
 
     WakeSheet("CAMERA", "카메라로 문제 등록", onDismiss) {

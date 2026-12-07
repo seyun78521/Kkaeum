@@ -23,7 +23,8 @@ class QuestionImporter(private val context: Context) {
 
     private val TAG = "QuestionImporter"
     private val dao = AppDatabase.getInstance(context).questionDao() // DB에 문제를 넣고 빼는 도구
-    private val ocr = QuestionOcr()                                  // 사진에서 글자를 읽는 도구
+    private val ocrLazy = lazy { QuestionOcr() }                     // 사진에서 글자를 읽는 도구 (처음 쓸 때 만든다)
+    private val ocr get() = ocrLazy.value
 
     // 처리 결과를 담는 상자
     data class Result(
@@ -60,11 +61,16 @@ class QuestionImporter(private val context: Context) {
                 skipped.addAll(result.skipped)
                 totalRawLines += result.rawLineCount
 
+                // 정상으로 끝났을 때만 비운다. (취소됐을 때는 ML Kit 이 아직 이 사진을 읽는 중일 수 있어서 건드리지 않는다)
+                bitmap.recycle()
+
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Exception 만 잡으면 NoSuchMethodError / NoClassDefFoundError / UnsatisfiedLinkError /
+                // OutOfMemoryError 같은 Error 는 그대로 앱을 죽인다. (R8 로 클래스가 잘려 나갔을 때 나오는 것들)
                 Log.e(TAG, "Failed processing image $index", e)
-                failed.add("${index + 1}번째 이미지: ${e.message ?: "알 수 없는 오류"}")
+                failed.add("${index + 1}번째 이미지: ${e.message ?: e.javaClass.simpleName}")
             }
 
             onProgress(index + 1, uris.size)
@@ -81,7 +87,7 @@ class QuestionImporter(private val context: Context) {
             Log.d(TAG, "Korean OCR recognized ${koreanLines.size} lines")
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "Korean OCR failed or empty", e)
         }
 
@@ -130,6 +136,6 @@ class QuestionImporter(private val context: Context) {
 
     // 다 쓰면 OCR 도구를 닫는다 (화면이 닫힐 때 부른다)
     fun close() {
-        ocr.close()
+        if (ocrLazy.isInitialized()) ocr.close()
     }
 }

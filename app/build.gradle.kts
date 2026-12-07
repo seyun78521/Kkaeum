@@ -27,7 +27,7 @@ android {
         release {
             signingConfig = signingConfigs.getByName("debug")   // 테스트용 임시 줄
             optimization {
-                enable = false
+                enable = true
             }
         }
     }

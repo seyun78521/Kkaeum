@@ -1,12 +1,26 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# AGP 가 src/main/keepRules 안의 파일을 전부 R8 에 넘긴다.
+# (라이브러리가 자기 규칙을 같이 주지만, 아래는 "혹시 모를 누락"을 막는 안전망이다)
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# ---- 크래시 로그를 읽을 수 있게 (줄 번호 유지) ----
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+-renamesourcefileattribute SourceFile
+
+# ---- ML Kit 글자 인식 (카메라/앨범 문제 등록) ----
+# 내부에서 이름(리플렉션/ComponentRegistrar)과 네이티브(JNI) 쪽에서 자바 클래스를 이름으로 찾는다.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_** { *; }
+-keep class com.google.android.gms.internal.mlkit_common.** { *; }
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-keep class * implements com.google.firebase.components.ComponentRegistrar
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**
+
+# ---- Room ----
+# Room.databaseBuilder 가 AppDatabase_Impl 을 클래스 이름으로 찾아서 만든다.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface *
+-dontwarn androidx.room.paging.**
+
+# ---- 카메라 사진 공유용 FileProvider (res/xml/file_paths.xml 을 이름으로 읽는다) ----
+-keep class androidx.core.content.FileProvider { *; }

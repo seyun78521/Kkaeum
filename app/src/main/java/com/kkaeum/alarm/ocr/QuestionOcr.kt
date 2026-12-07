@@ -28,11 +28,16 @@ data class OcrLine(
 //   koreanRecognizer : 한국어 인식기 (해설 읽기. 한국어 인식기는 영어도 같이 읽는다)
 class QuestionOcr {
 
-    // ML Kit 글자 인식기 두 개. 한 번만 만들어 두고 계속 재사용한다.
-    private val latinRecognizer =
+    // ML Kit 글자 인식기 두 개. 처음 쓸 때 한 번만 만들고 계속 재사용한다.
+    // (시트가 열리는 순간이 아니라 실제로 글자를 읽을 때 만들어서, 초기화 문제가 화면 열기를 막지 않게 한다)
+    private val latinLazy = lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    private val koreanRecognizer =
+    }
+    private val koreanLazy = lazy {
         TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+    }
+    private val latinRecognizer get() = latinLazy.value
+    private val koreanRecognizer get() = koreanLazy.value
 
     // 영어 인식기로 사진을 읽는다. 읽는 순서대로 정렬된 줄 목록을 돌려준다.
     suspend fun recognizeLines(bitmap: Bitmap): List<OcrLine> =
@@ -79,8 +84,9 @@ class QuestionOcr {
 
     // 다 쓰고 나면 인식기를 닫는다 (메모리 정리)
     fun close() {
-        latinRecognizer.close()
-        koreanRecognizer.close()
+        // 한 번도 안 만든 인식기는 닫을 필요가 없다 (닫으려고 새로 만들지 않게)
+        if (latinLazy.isInitialized()) latinLazy.value.close()
+        if (koreanLazy.isInitialized()) koreanLazy.value.close()
     }
 }
 
