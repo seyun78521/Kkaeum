@@ -4,14 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -27,11 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 시트 전체 높이가 화면 높이에서 차지하는 비율 (0~1).
- * 메인 화면 머리글의 작은 글씨(날짜 / 두뇌 깨우기 / 나의 기상 리포트 / 나에게 맞는 깨움)까지 가리고
- * 위쪽에 얇게 메인 화면이 남는 정도다. 위가 더 보이게 하려면 줄이고, 더 높이려면 키운다.
+ * 시트 윗부분이 상태바 아래에서 떨어지는 간격.
+ * 메인 화면 머리글의 작은 글씨까지 가리고 위쪽에 얇게 메인 화면이 남는 정도다.
+ * 위가 더 보이게 하려면 키우고, 더 높이려면 줄인다. (화면 비율이 아니라 상태바 기준이라 기기마다 같게 보인다)
  */
-private const val SheetHeightFraction = 0.93f
+private val SheetTopGap = 8.5.dp
 
 /** 시트 맨 위의 손잡이(드래그 핸들)가 차지하는 높이. 시트 전체 높이 제한에서 뺀다. */
 private val SheetHandleHeight = 48.dp
@@ -42,18 +45,24 @@ internal fun WakeSheet(
     eyebrow: String,
     title: String,
     onDismiss: () -> Unit,
-    /** true 면 화면을 다 채우지 않고 화면 높이의 [SheetHeightFraction] 만큼 올라오는 고정 높이로 열린다 (넘치는 내용은 시트 안에서 스크롤) */
+    /** true 면 화면을 다 채우지 않고 상태바 아래 [SheetTopGap] 간격까지 올라오는 고정 높이로 열린다 (넘치는 내용은 시트 안에서 스크롤) */
     limitHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val density = LocalDensity.current
     val windowHeightPx = LocalWindowInfo.current.containerSize.height
-    val sheetHeight = with(density) { (windowHeightPx * SheetHeightFraction).toDp() }
+    // 시트 높이 = 화면 높이 - 상태바 - 위쪽 간격 (처음부터 정해 두어서 열린 뒤에 늘어나지 않는다)
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+    val sheetHeight = with(density) { windowHeightPx.toDp() - statusBarTopPx.toDp() - SheetTopGap }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = WakeColors.Ivory
+        containerColor = WakeColors.Ivory,
+        // 높이를 고정한 시트는 시트가 따로 아래 여백을 더하지 않게 한다 (높이는 위에서 이미 정했다)
+        contentWindowInsets = {
+            if (limitHeight) WindowInsets(0, 0, 0, 0) else BottomSheetDefaults.windowInsets
+        }
     ) {
         Column(
             Modifier
