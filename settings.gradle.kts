@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MyAlarm"
+rootProject.name = "Kkaeum"
 include(":app")

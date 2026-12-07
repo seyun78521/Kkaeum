@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.myalarm"
+    namespace = "com.kkaeum.alarm"
     compileSdk {
         // Compose 1.13 이상이 Android API 37.1 로 컴파일되기를 요구한다
         version = release(37) {
@@ -14,7 +14,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.myalarm"
+        applicationId = "com.kkaeum.alarm"
         minSdk = 26
         targetSdk = 37
         versionCode = 2
