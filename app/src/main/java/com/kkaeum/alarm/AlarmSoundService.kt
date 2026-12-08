@@ -61,6 +61,7 @@ class AlarmSoundService : Service() {
         if (intent?.action == ACTION_STOP) {
             stopVibration()
             stopPlayback()
+            AlarmVolume.restore(this) // 알람 전 폰 음량으로 되돌린다
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -101,7 +102,9 @@ class AlarmSoundService : Service() {
             }
         }
 
-        startPlayback(volume / 100f)
+        // 배율이 아니라 "실제 폰의 알람 음량"을 설정한 값으로 맞춘다
+        AlarmVolume.apply(this, volume)
+        startPlayback()
         startVibration()
         wakeScreen()
 
@@ -120,7 +123,7 @@ class AlarmSoundService : Service() {
         }
     }
 
-    private fun startPlayback(volume: Float) {
+    private fun startPlayback() {
         stopPlayback()
         muted = false
         requestAlarmFocus()
@@ -149,8 +152,8 @@ class AlarmSoundService : Service() {
 
                 setDataSource(this@AlarmSoundService, uri)
                 isLooping = true
-                // 알람마다 설정한 볼륨(0~100%)을 적용한다
-                setVolume(volume, volume)
+                // 앱 안에서 줄이지 않고 최대로 둔다. 크기는 폰의 알람 음량(AlarmVolume)이 정한다
+                setVolume(1f, 1f)
 
                 setOnPreparedListener {
                     prepared = true
@@ -296,6 +299,7 @@ class AlarmSoundService : Service() {
         stopVibration()
         AlarmRing.stopReAlert()
         stopPlayback()
+        AlarmVolume.restore(this)
         super.onDestroy()
     }
 }
