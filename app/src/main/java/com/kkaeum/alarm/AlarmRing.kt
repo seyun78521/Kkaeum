@@ -45,6 +45,15 @@ object AlarmRing {
     @Volatile
     var appVisible = false
 
+    /**
+     * 지금 소리 서비스가 울리고 있는 알람 번호 (안 울리면 null).
+     * 최근 앱에서 앱을 지워도 소리 서비스는 계속 울리는데, 그때 알림이 아니라 앱 아이콘으로 들어오면
+     * 인텐트에 알람 번호가 없어서 문제 창이 안 뜬다. 그래서 메모리에 따로 기억해 두고 MainActivity 가 읽는다.
+     * (소리 서비스와 앱은 같은 프로세스라서, 프로세스가 죽으면 소리도 멈추고 이 값도 같이 사라진다)
+     */
+    @Volatile
+    var ringingAlarmId: Int? = null
+
     /** 알람 문제 화면(메인 화면 위의 문제 창)을 여는 인텐트 */
     fun ringIntent(context: Context, alarmId: Int): Intent =
         Intent(context, MainActivity::class.java).apply {
@@ -255,6 +264,7 @@ object AlarmRing {
 
     /** 문제를 다 풀었을 때: 소리 서비스와 알림을 모두 정리한다. */
     fun dismiss(context: Context, alarmId: Int) {
+        ringingAlarmId = null
         stopReAlert()
         sendToSoundService(context, AlarmSoundService.ACTION_STOP)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

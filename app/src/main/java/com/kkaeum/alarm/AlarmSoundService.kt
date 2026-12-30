@@ -59,6 +59,7 @@ class AlarmSoundService : Service() {
     ): Int {
 
         if (intent?.action == ACTION_STOP) {
+            AlarmRing.ringingAlarmId = null
             stopVibration()
             stopPlayback()
             AlarmVolume.restore(this) // 알람 전 폰 음량으로 되돌린다
@@ -84,6 +85,8 @@ class AlarmSoundService : Service() {
         }
 
         val alarmId = intent?.getIntExtra("alarmId", 0) ?: 0
+        // 지금 이 알람이 울리는 중이라고 기억해 둔다 (앱 아이콘으로 들어와도 문제 창을 띄우기 위해)
+        AlarmRing.ringingAlarmId = alarmId
 
         val volume = AlarmScheduler.load(this)
             .find { it.id == alarmId }?.volume ?: 70
@@ -296,6 +299,7 @@ class AlarmSoundService : Service() {
     }
 
     override fun onDestroy() {
+        AlarmRing.ringingAlarmId = null
         stopVibration()
         AlarmRing.stopReAlert()
         stopPlayback()

@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
         state = AppState(applicationContext)
 
         handleRingIntent(intent)
+        restoreRingingAlarm()
 
         setContent {
             WakeTheme {
@@ -103,6 +104,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 알람이 울리는 중인데 알림이 아니라 앱 아이콘으로 들어온 경우에도 문제 창을 띄운다.
+     * (문제를 풀다가 최근 앱에서 지워도 소리는 계속 나기 때문에, 다시 들어오면 밀어서 시작부터 이어져야 한다)
+     */
+    private fun restoreRingingAlarm() {
+        if (state.ringingAlarmId != null) return
+        val alarmId = AlarmRing.ringingAlarmId ?: return
+        state.ringingAlarmId = alarmId
+        AlarmRing.showOverLockScreen(this, true)
+    }
+
     override fun onDestroy() {
         state.close()
         super.onDestroy()
@@ -123,5 +135,6 @@ class MainActivity : AppCompatActivity() {
         // 알람 화면에서 문제를 푼 기록이나 권한 변경을 다시 읽고, 알람 예약도 최신으로 맞춘다
         state.reload()
         AlarmScheduler.scheduleAll(this)
+        restoreRingingAlarm()
     }
 }
